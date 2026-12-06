@@ -1,0 +1,57 @@
+[package]
+name = "axvora-host"
+version.workspace = true
+repository = "https://github.com/axvora-rs/runtime"
+documentation = "https://docs.rs/axvora-host"
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+description = "Application composition and lifecycle management for AXVORA."
+
+[dependencies]
+axum.workspace = true
+getrandom = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
+axvora-db.workspace = true
+axvora-core.workspace = true
+axvora-observability.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tokio.workspace = true
+axvora-api = { workspace = true, optional = true }
+axvora-auth = { workspace = true, optional = true }
+axvora-authz = { workspace = true, optional = true }
+axvora-tenancy = { workspace = true, optional = true }
+axvora-crypto = { workspace = true, optional = true }
+axvora-communication = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+
+[features]
+default = []
+csrf = ["dep:getrandom"]
+session = ["dep:getrandom", "dep:sha2", "dep:jiff"]
+security = ["dep:axvora-api", "dep:axvora-auth", "dep:axvora-authz", "dep:axvora-tenancy"]
+crypto = ["dep:axvora-crypto"]
+service-communication = ["dep:axvora-communication"]
+service-http = ["service-communication", "axvora-communication/http"]
+ai-config = ["dep:url"]
+
+[dev-dependencies]
+async-trait.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "ai_configuration"
+path = "tests/ai_configuration.rs"
+required-features = ["ai-config"]
+
+[[test]]
+name = "session_cookie"
+path = "tests/session_cookie.rs"
+required-features = ["session"]

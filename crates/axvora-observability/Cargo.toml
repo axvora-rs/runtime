@@ -1,0 +1,31 @@
+[package]
+name = "axvora-observability"
+version.workspace = true
+repository = "https://github.com/axvora-rs/runtime"
+documentation = "https://docs.rs/axvora-observability"
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+description = "Bounded metrics, Prometheus exposition, and health aggregation for AXVORA."
+
+[dependencies]
+getrandom = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror.workspace = true
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["ansi", "fmt", "json", "registry", "std"] }
+url = { workspace = true, optional = true }
+
+[features]
+default = []
+logging = ["dep:tracing", "dep:tracing-subscriber"]
+otlp-http = ["dep:reqwest", "dep:getrandom", "dep:jiff", "dep:serde_json", "dep:url"]
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true
