@@ -64,7 +64,7 @@ jobs:
       - run: cargo clippy --workspace --all-features --lib -- -D warnings
       - run: cargo test --workspace --all-features
       - run: cargo doc --workspace --all-features --no-deps
-      - run: cargo package --workspace --allow-dirty
+      - run: cargo package --list --workspace --allow-dirty
       - name: Install MSRV toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pinned
         with:
