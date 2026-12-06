@@ -35,14 +35,14 @@ jiff = { version = "1.1", features = ["serde"] }
 toml = "0.8"
 url = "2"
 axvora-api = { path = "crates/axvora-api", version = "0.1", default-features = false }
-axvora-auth = { version = "0.1", default-features = false }
-axvora-authz = { version = "0.1", default-features = false }
+axvora-auth = { version = "0.1", git = "https://github.com/axvora-rs/identity", branch = "main", default-features = false }
+axvora-authz = { version = "0.1", git = "https://github.com/axvora-rs/identity", branch = "main", default-features = false }
 axvora-communication = { path = "crates/axvora-communication", version = "0.1", default-features = false }
-axvora-core = { version = "0.1", default-features = false }
-axvora-crypto = { version = "0.1", default-features = false }
-axvora-db = { version = "0.1", default-features = false }
+axvora-core = { version = "0.1", git = "https://github.com/axvora-rs/foundation", branch = "main", default-features = false }
+axvora-crypto = { version = "0.1", git = "https://github.com/axvora-rs/crypto", branch = "main", default-features = false }
+axvora-db = { version = "0.1", git = "https://github.com/axvora-rs/data", branch = "main", default-features = false }
 axvora-observability = { path = "crates/axvora-observability", version = "0.1", default-features = false }
-axvora-tenancy = { version = "0.1", default-features = false }
+axvora-tenancy = { version = "0.1", git = "https://github.com/axvora-rs/identity", branch = "main", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

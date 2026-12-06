@@ -46,18 +46,6 @@ jobs:
           ref: main
           path: .ecosystem/crypto
           persist-credentials: false
-      - name: Configure unpublished dependencies
-        run: |
-          mkdir -p .cargo
-          cat > .cargo/config.toml <<'EOF'
-          [patch.crates-io]
-          axvora-core = { path = ".ecosystem/foundation/crates/axvora-core" }
-          axvora-auth = { path = ".ecosystem/identity/crates/axvora-auth" }
-          axvora-authz = { path = ".ecosystem/identity/crates/axvora-authz" }
-          axvora-tenancy = { path = ".ecosystem/identity/crates/axvora-tenancy" }
-          axvora-db = { path = ".ecosystem/data/crates/axvora-db" }
-          axvora-crypto = { path = ".ecosystem/crypto/crates/axvora-crypto" }
-          EOF
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy, rustfmt
