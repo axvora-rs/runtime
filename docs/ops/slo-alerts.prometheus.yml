@@ -1,0 +1,45 @@
+groups:
+  - name: axvora-slos
+    rules:
+      - alert: AxvoraHighErrorRatio
+        expr: |
+          sum(rate(axvora_http_requests_total{status=~"5.."}[5m]))
+            /
+          sum(rate(axvora_http_requests_total[5m]))
+          > 0.02
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "AXVORA HTTP 5xx error ratio above 2%"
+          description: "Error ratio {{ $value | humanizePercentage }} over 5m."
+
+      - alert: AxvoraHighLatencyP99
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(axvora_http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "AXVORA p99 latency above 1s"
+          description: "p99 latency is {{ $value }}s."
+
+      - alert: AxvoraJobQueueLag
+        expr: max(axvora_jobs_queue_lag_seconds) > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AXVORA job queue lag above 5m"
+          description: "Max queue lag is {{ $value }}s."
+
+      - alert: AxvoraStorageErrors
+        expr: sum(rate(axvora_storage_operation_errors_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AXVORA storage errors elevated"
+          description: "Storage error rate {{ $value }}/s."
