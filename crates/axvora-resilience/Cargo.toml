@@ -1,0 +1,20 @@
+[package]
+name = "axvora-resilience"
+version.workspace = true
+repository = "https://github.com/axvora-rs/runtime"
+documentation = "https://docs.rs/axvora-resilience"
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+description = "Circuit breakers, rate limiting, timeouts, and bounded concurrency for AXVORA."
+
+[dependencies]
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,44 @@
+rule_files:
+  - slo-alerts.prometheus.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: low traffic with ten percent errors alerts
+    interval: 1m
+    input_series:
+      - series: 'axvora_http_requests_total{status="200"}'
+        values: '0+9x20'
+      - series: 'axvora_http_requests_total{status="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AxvoraHighErrorRatio
+        exp_alerts:
+          - exp_labels:
+              severity: page
+            exp_annotations:
+              summary: "AXVORA HTTP 5xx error ratio above 2%"
+              description: "Error ratio 10% over 5m."
+
+  - name: no traffic does not alert
+    interval: 1m
+    input_series:
+      - series: 'axvora_http_requests_total{status="200"}'
+        values: '0x20'
+      - series: 'axvora_http_requests_total{status="500"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AxvoraHighErrorRatio
+        exp_alerts: []
+
+  - name: missing error series does not alert
+    interval: 1m
+    input_series:
+      - series: 'axvora_http_requests_total{status="200"}'
+        values: '0+9x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AxvoraHighErrorRatio
+        exp_alerts: []
