@@ -488,7 +488,6 @@ fn test_crypto_policy() -> axvora_crypto::CryptoPolicy {
         authentication: AuthenticationPolicy::default(),
         signatures: SignaturePolicy::default(),
         storage: StoragePolicy::default(),
-        providers: axvora_crypto::ProviderPolicy::default(),
         exceptions: Vec::new(),
     }
 }
