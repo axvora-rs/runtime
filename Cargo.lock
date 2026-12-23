@@ -166,7 +166,7 @@ dependencies = [
 [[package]]
 name = "axvora-auth"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=75d1d57ea8341068e399f4bd774efbdac5e36d44#75d1d57ea8341068e399f4bd774efbdac5e36d44"
+source = "git+https://github.com/axvora-rs/identity?rev=b607cbb61dcc3936a8065572364012fd3ce7335e#b607cbb61dcc3936a8065572364012fd3ce7335e"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -185,7 +185,7 @@ dependencies = [
 [[package]]
 name = "axvora-authz"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=75d1d57ea8341068e399f4bd774efbdac5e36d44#75d1d57ea8341068e399f4bd774efbdac5e36d44"
+source = "git+https://github.com/axvora-rs/identity?rev=b607cbb61dcc3936a8065572364012fd3ce7335e#b607cbb61dcc3936a8065572364012fd3ce7335e"
 dependencies = [
  "serde",
  "serde_json",
@@ -213,7 +213,7 @@ dependencies = [
 [[package]]
 name = "axvora-core"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/foundation?rev=e3f04e1d994fba5116be5702cb58bbca2cc8305c#e3f04e1d994fba5116be5702cb58bbca2cc8305c"
+source = "git+https://github.com/axvora-rs/foundation?rev=2d5ef3f009c83dfae8ef8f59cc3cc1f514284455#2d5ef3f009c83dfae8ef8f59cc3cc1f514284455"
 dependencies = [
  "async-trait",
  "serde",
@@ -223,7 +223,7 @@ dependencies = [
 [[package]]
 name = "axvora-crypto"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/crypto?rev=7f555e5a80eab139a79a4eeea2ff7974dd9c30b2#7f555e5a80eab139a79a4eeea2ff7974dd9c30b2"
+source = "git+https://github.com/axvora-rs/crypto?rev=2cbcdaa8eda38b1c541ee07e7c20a367544c21e4#2cbcdaa8eda38b1c541ee07e7c20a367544c21e4"
 dependencies = [
  "serde",
  "serde_json",
@@ -235,7 +235,7 @@ dependencies = [
 [[package]]
 name = "axvora-db"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/data?rev=ebf2bf1ddbee3ff3c4a36cf5a7e53149472532a2#ebf2bf1ddbee3ff3c4a36cf5a7e53149472532a2"
+source = "git+https://github.com/axvora-rs/data?rev=145f2c0d8f121df87f89c1ea9f56749b07b5ba57#145f2c0d8f121df87f89c1ea9f56749b07b5ba57"
 dependencies = [
  "async-trait",
  "serde",
@@ -298,7 +298,7 @@ dependencies = [
 [[package]]
 name = "axvora-tenancy"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=75d1d57ea8341068e399f4bd774efbdac5e36d44#75d1d57ea8341068e399f4bd774efbdac5e36d44"
+source = "git+https://github.com/axvora-rs/identity?rev=b607cbb61dcc3936a8065572364012fd3ce7335e#b607cbb61dcc3936a8065572364012fd3ce7335e"
 dependencies = [
  "serde",
  "serde_json",
