@@ -58,3 +58,47 @@ synthetic cases. The low-traffic case failed when the previous denominator
 clamp was restored in an isolated copy. The checks used a network-disabled
 container from `prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c`.
 These checks do not verify application instrumentation or scraping.
+
+## In-process objectives and error budgets
+
+`axvora_observability` provides the typed form of the objectives above:
+
+- `SloObjective` combines a `ServiceLabel` (closed set: host, query, storage,
+  jobs, ai), a `SloKind` (availability, or latency with a millisecond
+  threshold), a target in basis points, and a window in seconds. Targets must
+  be `1..=10_000` bp, windows `60s..=90d`, and latency thresholds
+  `1ms..=1h`; anything else is rejected with `InvalidSloConfig`.
+- `default_objectives()` yields the documented starting points: availability
+  at 99.90% and latency at 99.00% within 1s, both over 30 days, for every
+  service. **These defaults are starting points, not approved production
+  SLOs.** Tune them per deployment and record the agreed targets before
+  relying on them.
+- `ErrorBudgetTracker` records `Good`/`Bad` events on a monotonic timestamp and
+  derives, over the rolling window: allowed bad events
+  (`total * (1 - target)`), remaining budget, error ratio, and burn rate
+  (fixed point, 1000 = exactly on budget). Its state is `healthy`,
+  `exhausted` (budget exactly consumed), or `breached`.
+- Retained events are bounded by the window and by
+  `MAX_SLO_WINDOW_EVENTS` (4096) or a smaller explicit capacity. Arithmetic
+  saturates and a poisoned lock is recovered, so recording cannot panic.
+- Labels are `slo_service`, `slo_kind`, and `slo_state`, all from closed enums.
+  No tenant, principal, route, object key, or other free-form or sensitive
+  value can enter a label. `ErrorBudgetTracker::publish` exports
+  `axvora_slo_error_budget_remaining_permille` and
+  `axvora_slo_burn_rate_milli` gauges (at most two series per objective).
+
+The host HTTP middleware now feeds real traffic when SLO tracking is enabled:
+`HttpMetrics::with_slo(service)` registers the default availability and
+latency objectives, and `HttpMetrics::with_slo_objectives` accepts validated
+custom objectives (at most `MAX_HTTP_SLO_OBJECTIVES`). Every completed request
+records one event per objective - availability counts a `5xx` as bad, latency
+counts a `5xx` or a request slower than the threshold as bad - and republishes
+the gauges through the same registry as the HTTP counters. Recording is
+best-effort: it never changes the response, a poisoned tracker lock is
+recovered, and metric write failures are counted in
+`HttpMetrics::recording_errors`. SLO bookkeeping is
+`ConsentCategory::Operational`, so a withdrawn consent suppresses it.
+
+Remaining producer work: export the registry's rendered output, and add
+application producers for queue lag and storage errors. The tracker does not
+scrape, ship, or open a listener.
