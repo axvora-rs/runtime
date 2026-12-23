@@ -281,3 +281,145 @@ fn circuit_breaker_degrades_on_injected_failures_then_recovers() {
         CircuitState::Closed
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn live_load_stays_within_rate_and_concurrency_budgets() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let rate = Arc::new(
+        KeyedRateLimiter::new(RateLimitConfig {
+            capacity: 10,
+            refill_per_second: 0.0001,
+            max_keys: 32,
+        })
+        .unwrap_or_else(|error| panic!("{error}")),
+    );
+    let mut checks = Vec::new();
+    for index in 0..2000 {
+        let rate = Arc::clone(&rate);
+        checks.push(tokio::spawn(async move {
+            rate.check(format!("key-{}", index % 32))
+                .unwrap_or_else(|error| panic!("{error}"))
+                .allowed
+        }));
+    }
+    let mut allowed = 0;
+    for check in checks {
+        allowed += usize::from(check.await.unwrap_or_else(|error| panic!("{error}")));
+    }
+    assert_eq!(allowed, 32 * 10);
+
+    let limiter =
+        Arc::new(ConcurrencyLimiter::new(8, 64).unwrap_or_else(|error| panic!("{error}")));
+    let active = Arc::new(AtomicUsize::new(0));
+    let maximum = Arc::new(AtomicUsize::new(0));
+    let mut tasks = Vec::new();
+    for _ in 0..64 {
+        let limiter = Arc::clone(&limiter);
+        let active = Arc::clone(&active);
+        let maximum = Arc::clone(&maximum);
+        tasks.push(tokio::spawn(async move {
+            let _permit = limiter
+                .acquire()
+                .await
+                .unwrap_or_else(|error| panic!("{error}"));
+            let current = active.fetch_add(1, Ordering::SeqCst) + 1;
+            maximum.fetch_max(current, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            active.fetch_sub(1, Ordering::SeqCst);
+        }));
+    }
+    for task in tasks {
+        task.await.unwrap_or_else(|error| panic!("{error}"));
+    }
+    assert!(maximum.load(Ordering::SeqCst) <= 8);
+    assert_eq!(limiter.available(), 8);
+}
+
+#[tokio::test]
+async fn permits_are_released_on_drop_and_after_timeouts() {
+    let limiter = ConcurrencyLimiter::new(1, 1).unwrap_or_else(|error| panic!("{error}"));
+    {
+        let _permit = limiter
+            .acquire()
+            .await
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(limiter.available(), 0);
+    }
+    assert_eq!(limiter.available(), 1);
+
+    let permit = limiter
+        .acquire()
+        .await
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(
+        with_timeout(Duration::from_millis(1), std::future::pending::<()>()).await,
+        Err(ResilienceError::Timeout)
+    ));
+    drop(permit);
+    assert_eq!(limiter.available(), 1);
+}
+
+#[tokio::test]
+async fn cancelled_waiters_release_queued_capacity() {
+    use std::sync::Arc;
+
+    let limiter = Arc::new(ConcurrencyLimiter::new(1, 1).unwrap_or_else(|error| panic!("{error}")));
+    let permit = limiter
+        .acquire()
+        .await
+        .unwrap_or_else(|error| panic!("{error}"));
+    let waiting = Arc::clone(&limiter);
+    let task = tokio::spawn(async move {
+        let _permit = waiting
+            .acquire()
+            .await
+            .unwrap_or_else(|error| panic!("{error}"));
+    });
+    tokio::task::yield_now().await;
+    task.abort();
+    assert!(task.await.is_err());
+
+    let next = Arc::clone(&limiter);
+    let queued = tokio::spawn(async move {
+        let _permit = next
+            .acquire()
+            .await
+            .unwrap_or_else(|error| panic!("{error}"));
+    });
+    tokio::task::yield_now().await;
+    drop(permit);
+    queued.await.unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(limiter.available(), 1);
+}
+
+#[test]
+fn tenants_have_isolated_rate_budgets() {
+    let limiter = KeyedRateLimiter::new(RateLimitConfig {
+        capacity: 1,
+        refill_per_second: 0.0001,
+        max_keys: 2,
+    })
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        limiter
+            .check("tenant-a")
+            .unwrap_or_else(|error| panic!("{error}"))
+            .allowed
+    );
+    assert!(
+        !limiter
+            .check("tenant-a")
+            .unwrap_or_else(|error| panic!("{error}"))
+            .allowed
+    );
+    assert!(
+        limiter
+            .check("tenant-b")
+            .unwrap_or_else(|error| panic!("{error}"))
+            .allowed
+    );
+}
