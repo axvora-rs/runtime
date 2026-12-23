@@ -35,14 +35,14 @@ jiff = { version = "1.1", features = ["serde"] }
 toml = "0.8"
 url = "2"
 axvora-api = { path = "crates/axvora-api", version = "0.2.1", default-features = false }
-axvora-auth = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "23ddc27c95d5558048d5e13354f9cf7508adcce7", default-features = false }
-axvora-authz = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "23ddc27c95d5558048d5e13354f9cf7508adcce7", default-features = false }
+axvora-auth = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "75d1d57ea8341068e399f4bd774efbdac5e36d44", default-features = false }
+axvora-authz = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "75d1d57ea8341068e399f4bd774efbdac5e36d44", default-features = false }
 axvora-communication = { path = "crates/axvora-communication", version = "0.2.1", default-features = false }
-axvora-core = { version = "0.2.1", git = "https://github.com/axvora-rs/foundation", rev = "f87dace6bce77ee30d3de7682a46a4876b10d2a5", default-features = false }
-axvora-crypto = { version = "0.2.1", git = "https://github.com/axvora-rs/crypto", rev = "27b94f034d552e251daab9ae9d9a7d73ee1e95ae", default-features = false }
-axvora-db = { version = "0.2.1", git = "https://github.com/axvora-rs/data", rev = "ed6b779facc889a61aeb9eaa2467f1523de10912", default-features = false }
+axvora-core = { version = "0.2.1", git = "https://github.com/axvora-rs/foundation", rev = "e3f04e1d994fba5116be5702cb58bbca2cc8305c", default-features = false }
+axvora-crypto = { version = "0.2.1", git = "https://github.com/axvora-rs/crypto", rev = "6592d4028cec82db27d1da6b475fd21d83219070", default-features = false }
+axvora-db = { version = "0.2.1", git = "https://github.com/axvora-rs/data", rev = "ebf2bf1ddbee3ff3c4a36cf5a7e53149472532a2", default-features = false }
 axvora-observability = { path = "crates/axvora-observability", version = "0.2.1", default-features = false }
-axvora-tenancy = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "23ddc27c95d5558048d5e13354f9cf7508adcce7", default-features = false }
+axvora-tenancy = { version = "0.2.1", git = "https://github.com/axvora-rs/identity", rev = "75d1d57ea8341068e399f4bd774efbdac5e36d44", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

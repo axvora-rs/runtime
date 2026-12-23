@@ -158,7 +158,6 @@ dependencies = [
 [[package]]
 name = "axvora-auth"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=23ddc27c95d5558048d5e13354f9cf7508adcce7#23ddc27c95d5558048d5e13354f9cf7508adcce7"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -177,7 +176,6 @@ dependencies = [
 [[package]]
 name = "axvora-authz"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=23ddc27c95d5558048d5e13354f9cf7508adcce7#23ddc27c95d5558048d5e13354f9cf7508adcce7"
 dependencies = [
  "serde",
  "serde_json",
@@ -205,7 +203,6 @@ dependencies = [
 [[package]]
 name = "axvora-core"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/foundation?rev=f87dace6bce77ee30d3de7682a46a4876b10d2a5#f87dace6bce77ee30d3de7682a46a4876b10d2a5"
 dependencies = [
  "async-trait",
  "serde",
@@ -215,7 +212,6 @@ dependencies = [
 [[package]]
 name = "axvora-crypto"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/crypto?rev=27b94f034d552e251daab9ae9d9a7d73ee1e95ae#27b94f034d552e251daab9ae9d9a7d73ee1e95ae"
 dependencies = [
  "serde",
  "serde_json",
@@ -227,7 +223,6 @@ dependencies = [
 [[package]]
 name = "axvora-db"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/data?rev=ed6b779facc889a61aeb9eaa2467f1523de10912#ed6b779facc889a61aeb9eaa2467f1523de10912"
 dependencies = [
  "async-trait",
  "serde",
@@ -290,7 +285,6 @@ dependencies = [
 [[package]]
 name = "axvora-tenancy"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/identity?rev=23ddc27c95d5558048d5e13354f9cf7508adcce7#23ddc27c95d5558048d5e13354f9cf7508adcce7"
 dependencies = [
  "serde",
  "serde_json",
@@ -2507,3 +2501,131 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[patch.unused]]
+name = "axvora-ai"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-audit"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-calendar"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-documents"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-flags"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-i18n"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-notifications"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-transfer"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-workflow"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-ai"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-audit"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-calendar"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-documents"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-flags"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-i18n"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-integration"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-jobs"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-messaging"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-notifications"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-query"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-service-catalog"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-storage"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-transfer"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-workflow"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-query"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-service-catalog"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-jobs"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-messaging"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-integration"
+version = "0.2.1"
+
+[[patch.unused]]
+name = "axvora-storage"
+version = "0.2.1"
