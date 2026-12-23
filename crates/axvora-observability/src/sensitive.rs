@@ -16,6 +16,7 @@ const SENSITIVE: &[&str] = &[
     "private_key",
     "privatekey",
     "credential",
+    "session_key",
 ];
 
 /// Normalize a field name so casing and punctuation do not bypass matching.

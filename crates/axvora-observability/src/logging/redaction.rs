@@ -13,6 +13,7 @@ use std::fmt;
 use std::io;
 use std::sync::Arc;
 
+use axvora_core::{DlpDecision, DlpPolicy};
 use tracing::field::Field;
 use tracing_subscriber::field::{MakeVisitor, Visit, VisitFmt, VisitOutput};
 use tracing_subscriber::fmt::MakeWriter;
@@ -43,15 +44,42 @@ pub(super) fn is_sensitive_with(field_name: &str, extra: &[String]) -> bool {
     matches_sensitive(field_name, extra)
 }
 
+/// Value written when DLP blocks a field.
+const DLP_BLOCKED: &str = "[BLOCKED:dlp]";
+
+/// Applies a DLP policy to one value. Returns `None` when the value is allowed.
+fn dlp_value(policy: &DlpPolicy, value: &str) -> Option<String> {
+    // A failed inspection (for example an oversized value) must never log the
+    // value verbatim: treat any error as a block.
+    let inspection = match policy.inspect(value) {
+        Ok(inspection) => inspection,
+        Err(_) => return Some(DLP_BLOCKED.to_owned()),
+    };
+    match inspection.decision(policy) {
+        DlpDecision::Allow => None,
+        DlpDecision::Redact => Some(
+            inspection
+                .redact(policy, value)
+                .unwrap_or_else(|_| DLP_BLOCKED.to_owned()),
+        ),
+        DlpDecision::Block => Some(DLP_BLOCKED.to_owned()),
+    }
+}
+
 /// [`MakeVisitor`] wrapper that redacts sensitive fields before delegation.
 pub(super) struct Redacting<M> {
     inner: M,
     sensitive: Arc<[String]>,
+    dlp: Option<Arc<DlpPolicy>>,
 }
 
 impl<M> Redacting<M> {
-    pub(super) fn new(inner: M, sensitive: Arc<[String]>) -> Self {
-        Self { inner, sensitive }
+    pub(super) fn new(inner: M, sensitive: Arc<[String]>, dlp: Option<Arc<DlpPolicy>>) -> Self {
+        Self {
+            inner,
+            sensitive,
+            dlp,
+        }
     }
 }
 
@@ -65,6 +93,7 @@ where
         RedactingVisitor {
             inner: self.inner.make_visitor(target),
             sensitive: Arc::clone(&self.sensitive),
+            dlp: self.dlp.clone(),
         }
     }
 }
@@ -73,6 +102,7 @@ where
 pub(super) struct RedactingVisitor<V> {
     inner: V,
     sensitive: Arc<[String]>,
+    dlp: Option<Arc<DlpPolicy>>,
 }
 
 impl<V> RedactingVisitor<V> {
@@ -141,6 +171,10 @@ impl<V: Visit> Visit for RedactingVisitor<V> {
     fn record_str(&mut self, field: &Field, value: &str) {
         if self.sensitive(field) {
             self.redact(field);
+        } else if let Some(dlp) = &self.dlp
+            && let Some(redacted) = dlp_value(dlp, value)
+        {
+            self.inner.record_str(field, &redacted);
         } else {
             self.inner.record_str(field, value);
         }
@@ -165,6 +199,12 @@ impl<V: Visit> Visit for RedactingVisitor<V> {
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
         if self.sensitive(field) {
             self.redact(field);
+        } else if let Some(dlp) = &self.dlp {
+            let rendered = format!("{value:?}");
+            match dlp_value(dlp, &rendered) {
+                Some(redacted) => self.inner.record_str(field, &redacted),
+                None => self.inner.record_debug(field, value),
+            }
         } else {
             self.inner.record_debug(field, value);
         }
@@ -195,12 +235,17 @@ const INVALID_JSON_RECORD: &[u8] = b"{\"error\":\"invalid log record redacted\"}
 pub(super) struct RedactingMakeWriter<W> {
     inner: W,
     sensitive: Arc<[String]>,
+    dlp: Option<Arc<DlpPolicy>>,
 }
 
 impl<W> RedactingMakeWriter<W> {
     /// Redacts one JSON object per line.
-    pub(super) fn json(inner: W, sensitive: Arc<[String]>) -> Self {
-        Self { inner, sensitive }
+    pub(super) fn json(inner: W, sensitive: Arc<[String]>, dlp: Option<Arc<DlpPolicy>>) -> Self {
+        Self {
+            inner,
+            sensitive,
+            dlp,
+        }
     }
 }
 
@@ -215,6 +260,7 @@ where
             inner: self.inner.make_writer(),
             buffer: Vec::new(),
             sensitive: Arc::clone(&self.sensitive),
+            dlp: self.dlp.clone(),
             discarding_oversized_record: false,
         }
     }
@@ -225,6 +271,7 @@ pub(super) struct RedactingWriter<W> {
     inner: W,
     buffer: Vec<u8>,
     sensitive: Arc<[String]>,
+    dlp: Option<Arc<DlpPolicy>>,
     discarding_oversized_record: bool,
 }
 
@@ -238,8 +285,11 @@ impl<W: io::Write> RedactingWriter<W> {
     }
 
     fn write_redacted_line(&mut self, line: &[u8]) -> io::Result<()> {
-        self.inner
-            .write_all(&redact_json_line(line, &self.sensitive))
+        self.inner.write_all(&redact_json_line(
+            line,
+            &self.sensitive,
+            self.dlp.as_deref(),
+        ))
     }
 }
 
@@ -294,7 +344,7 @@ impl<W: io::Write> io::Write for RedactingWriter<W> {
 }
 
 /// Redacts a single newline-terminated JSON record, preserving the newline.
-fn redact_json_line(line: &[u8], sensitive: &[String]) -> Vec<u8> {
+fn redact_json_line(line: &[u8], sensitive: &[String], dlp: Option<&DlpPolicy>) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(line) else {
         return INVALID_JSON_RECORD.to_vec();
     };
@@ -302,12 +352,37 @@ fn redact_json_line(line: &[u8], sensitive: &[String]) -> Vec<u8> {
         return INVALID_JSON_RECORD.to_vec();
     };
     redact_value(&mut value, sensitive);
+    if let Some(dlp) = dlp {
+        redact_dlp_value(&mut value, dlp);
+    }
     match serde_json::to_string(&value) {
         Ok(mut rendered) => {
             rendered.push('\n');
             rendered.into_bytes()
         }
         Err(_) => INVALID_JSON_RECORD.to_vec(),
+    }
+}
+
+/// Recursively applies content DLP to string values.
+fn redact_dlp_value(value: &mut serde_json::Value, dlp: &DlpPolicy) {
+    match value {
+        serde_json::Value::String(text) => {
+            if let Some(redacted) = dlp_value(dlp, text) {
+                *text = redacted;
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for child in map.values_mut() {
+                redact_dlp_value(child, dlp);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                redact_dlp_value(item, dlp);
+            }
+        }
+        _ => {}
     }
 }
 

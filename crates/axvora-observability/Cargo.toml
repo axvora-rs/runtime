@@ -10,6 +10,8 @@ rust-version.workspace = true
 description = "Bounded metrics, Prometheus exposition, and health aggregation for AXVORA."
 
 [dependencies]
+axvora-core.workspace = true
+axvora-tenancy.workspace = true
 tokio = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
 jiff = { workspace = true, optional = true }
@@ -28,6 +30,11 @@ otlp-http = ["dep:reqwest", "dep:getrandom", "dep:jiff", "dep:serde_json", "dep:
 
 [dev-dependencies]
 tokio.workspace = true
+
+[[test]]
+name = "otlp_cross_process"
+path = "tests/otlp_cross_process.rs"
+required-features = ["otlp-http"]
 
 [lints]
 workspace = true

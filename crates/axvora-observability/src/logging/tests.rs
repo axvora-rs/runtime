@@ -107,6 +107,67 @@ fn levels_parse_case_insensitively() {
 }
 
 #[test]
+fn dlp_policy_redacts_content_in_every_format() {
+    let policy = axvora_core::DlpPolicy::new(
+        axvora_core::DlpAction::Redact,
+        [axvora_core::DataClass::Email],
+        16,
+        4096,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    for format in [LogFormat::Json, LogFormat::Compact, LogFormat::Pretty] {
+        let config = LogConfig::new(LogLevel::Info)
+            .with_format(format)
+            .with_dlp(policy.clone());
+        let output = capture(&config, || {
+            tracing::info!(contact = "alice@example.test", "mail alice@example.test")
+        });
+        assert!(
+            !output.contains("alice@example.test"),
+            "{format:?}: {output}"
+        );
+        assert!(output.contains("REDACTED"), "{format:?}: {output}");
+    }
+}
+
+#[test]
+fn dlp_block_replaces_the_whole_value() {
+    let policy = axvora_core::DlpPolicy::new(
+        axvora_core::DlpAction::Block,
+        [axvora_core::DataClass::Email],
+        16,
+        4096,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let output = capture(&LogConfig::new(LogLevel::Info).with_dlp(policy), || {
+        tracing::info!(contact = "alice@example.test", "kept")
+    });
+    assert!(!output.contains("alice@example.test"), "{output}");
+    assert!(output.contains("[BLOCKED:dlp]"), "{output}");
+    assert!(output.contains("kept"), "{output}");
+}
+
+#[test]
+fn dlp_inspection_errors_block_instead_of_logging_verbatim() {
+    // The value exceeds max_input_bytes, so inspect fails; a failed inspection
+    // must not fall back to logging the raw value.
+    let policy = axvora_core::DlpPolicy::new(
+        axvora_core::DlpAction::Report,
+        [axvora_core::DataClass::Email],
+        16,
+        8,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let oversized = "value longer than the input bound";
+    let output = capture(&LogConfig::new(LogLevel::Info).with_dlp(policy), || {
+        tracing::info!(note = oversized, "kept")
+    });
+    assert!(!output.contains(oversized), "{output}");
+    assert!(output.contains("[BLOCKED:dlp]"), "{output}");
+    assert!(output.contains("kept"), "{output}");
+}
+
+#[test]
 fn json_output_redacts_sensitive_fields() {
     let output = capture(&LogConfig::new(LogLevel::Info), || {
         tracing::info!(
@@ -235,6 +296,48 @@ fn sensitive_field_names_are_detected() {
     }
     for name in ["user", "order_id", "route", "status"] {
         assert!(!is_sensitive(name), "`{name}` should not be sensitive");
+    }
+}
+
+#[test]
+fn log_corpus_never_emits_synthetic_secrets() {
+    const SECRETS: [&str; 10] = [
+        "corpus-auth-secret",
+        "corpus-password-secret",
+        "corpus-api-key-secret",
+        "corpus-client-secret",
+        "corpus-refresh-secret",
+        "corpus-private-key-secret",
+        "corpus-header-key-secret",
+        "corpus-cookie-secret",
+        "corpus-session-secret",
+        "corpus-credentials-secret",
+    ];
+    for format in [LogFormat::Json, LogFormat::Compact, LogFormat::Pretty] {
+        let output = capture(&LogConfig::new(LogLevel::Info).with_format(format), || {
+            tracing::info!(
+                authorization = SECRETS[0],
+                password = SECRETS[1],
+                api_key = SECRETS[2],
+                client_secret = SECRETS[3],
+                refresh_token = SECRETS[4],
+                private_key = SECRETS[5],
+                "x-api-key" = SECRETS[6],
+                "set-cookie" = SECRETS[7],
+                session_key = SECRETS[8],
+                credentials = SECRETS[9],
+                user = "corpus-user",
+                "corpus event"
+            );
+        });
+        for secret in SECRETS {
+            assert!(
+                !output.contains(secret),
+                "{format:?} leaked `{secret}`: {output}"
+            );
+        }
+        assert!(output.contains("corpus-user"), "{format:?}: {output}");
+        assert!(output.contains("[REDACTED]"), "{format:?}: {output}");
     }
 }
 
