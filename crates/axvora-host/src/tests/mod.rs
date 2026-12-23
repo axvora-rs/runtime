@@ -488,6 +488,7 @@ fn test_crypto_policy() -> axvora_crypto::CryptoPolicy {
         authentication: AuthenticationPolicy::default(),
         signatures: SignaturePolicy::default(),
         storage: StoragePolicy::default(),
+        providers: axvora_crypto::ProviderPolicy::default(),
         exceptions: Vec::new(),
     }
 }
@@ -496,7 +497,9 @@ fn valid_id(value: &str) -> ServiceId {
     ServiceId::new(value).unwrap_or_else(|error| panic!("test service id must be valid: {error}"))
 }
 
+mod anomaly;
 mod builder;
 mod http;
 mod shutdown;
+mod slo;
 mod startup;

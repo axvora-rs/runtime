@@ -13,6 +13,13 @@ pub enum ConfigurationError {
     UnterminatedEnvironmentReference { setting: String },
     #[error("configuration profile `{profile}` is not defined")]
     MissingProfile { profile: String },
+    /// Security-relevant configuration changed after it was validated.
+    ///
+    /// The message deliberately carries no field values or digests: the
+    /// configuration may include credentials, and an error must not become
+    /// an oracle for what was tampered with.
+    #[error("security configuration integrity check failed")]
+    IntegrityMismatch,
 }
 
 pub(crate) fn resolve_environment(
@@ -38,7 +45,9 @@ pub(crate) fn resolve_environment(
         {
             return Err(ConfigurationError::InvalidSetting {
                 setting: setting.into(),
-                reason: format!("invalid environment variable reference `${{{variable}}}`"),
+                reason: "invalid environment variable reference; names may contain only \
+                         ASCII letters, digits and underscore"
+                    .to_owned(),
             });
         }
         let replacement = environment.get(variable).ok_or_else(|| {

@@ -31,6 +31,21 @@ fn reports_the_setting_and_missing_environment_variable() {
 }
 
 #[test]
+fn invalid_environment_reference_does_not_echo_its_content() {
+    let result = ApplicationConfig::parse_with_environment(
+        "[application]\nname = 'shop'\n[databases.users]\nurl = 'postgres://user:${sk-live-SECRET}@db/app'\n",
+        &BTreeMap::new(),
+    );
+    let Err(error) = result else {
+        panic!("invalid references must fail closed");
+    };
+
+    let rendered = format!("{error} {error:?}");
+    assert!(!rendered.contains("sk-live-SECRET"), "{rendered}");
+    assert!(rendered.contains("invalid environment variable reference"));
+}
+
+#[test]
 fn resolves_remote_service_urls_and_tokens_without_debug_leaks() {
     let environment = BTreeMap::from([
         (
@@ -195,4 +210,114 @@ fn loads_versioned_crypto_policy_and_rejects_expired_exceptions() {
         ApplicationConfig::parse_with_environment(&expired, &BTreeMap::new()),
         Err(ConfigurationError::InvalidSetting { setting, .. }) if setting == "crypto"
     ));
+}
+
+fn security_config(token: &str, url: &str) -> ApplicationConfig {
+    let environment = BTreeMap::from([("ORDERS_TOKEN".into(), token.into())]);
+    ApplicationConfig::parse_with_environment(
+        &format!(
+            "[application]\nname = 'shop'\n[services.orders]\ndatabases = ['orders-db']\n[databases.orders-db]\nurl = 'sqlite::memory:'\ntls_mode = 'verify_identity'\n[remote_services.orders]\nurl = '{url}'\ntoken = '${{ORDERS_TOKEN}}'\nmax_in_flight = 8\n"
+        ),
+        &environment,
+    )
+    .unwrap_or_else(|error| panic!("valid security configuration: {error}"))
+}
+
+fn orders_endpoint(config: &mut ApplicationConfig) -> &mut ServiceEndpointSettings {
+    let id = axvora_core::ServiceId::new("orders")
+        .unwrap_or_else(|error| panic!("valid service id: {error}"));
+    config
+        .remote_services
+        .get_mut(&id)
+        .unwrap_or_else(|| panic!("orders endpoint must be configured"))
+}
+
+#[test]
+fn unchanged_configuration_passes_integrity_check() {
+    let config = security_config("token", "https://orders.internal/");
+    assert!(config.verify_integrity().is_ok());
+    assert_eq!(config.security_digest().len(), 64);
+}
+
+#[test]
+fn mutated_security_fields_fail_closed() {
+    let mut tls = security_config("token", "https://orders.internal/");
+    tls.databases[0].tls_mode = axvora_db::DatabaseTlsMode::Disabled;
+    assert!(matches!(
+        tls.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+
+    let mut limits = security_config("token", "https://orders.internal/");
+    orders_endpoint(&mut limits).max_in_flight = 512;
+    assert!(matches!(
+        limits.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+
+    let mut auth = security_config("token", "https://orders.internal/");
+    auth.services
+        .get_mut("orders")
+        .unwrap_or_else(|| panic!("orders service must be configured"))
+        .enabled = false;
+    assert!(matches!(
+        auth.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+
+    let mut environment = security_config("token", "https://orders.internal/");
+    environment.environment = "production".into();
+    assert!(matches!(
+        environment.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+}
+
+#[test]
+fn display_fields_cannot_mask_security_changes() {
+    let mut config = security_config("token", "https://orders.internal/");
+    // `name` is display-only and intentionally outside the digest.
+    config.name = "renamed".into();
+    assert!(config.verify_integrity().is_ok());
+
+    // Changing a display field alongside a security field must not hide it.
+    config.databases[0].tls_mode = axvora_db::DatabaseTlsMode::Disabled;
+    config.name = "renamed-again".into();
+    assert!(matches!(
+        config.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+}
+
+#[test]
+fn tampered_digest_is_rejected() {
+    let mut config = security_config("token", "https://orders.internal/");
+    config.integrity.corrupt();
+    assert!(matches!(
+        config.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+}
+
+#[test]
+fn secrets_are_excluded_from_the_digest_and_error_output() {
+    let first = security_config(
+        "first-secret",
+        "https://alice:first-secret@orders.internal/",
+    );
+    let second = security_config(
+        "second-secret",
+        "https://bob:second-secret@orders.internal/",
+    );
+    // Credentials and URL userinfo never enter the digest input.
+    assert_eq!(first.security_digest(), second.security_digest());
+
+    let mut tampered = first;
+    tampered.databases[0].max_connections = 99;
+    let Err(error) = tampered.verify_integrity() else {
+        panic!("tampered configuration must be rejected");
+    };
+    let rendered = format!("{error} {error:?} {}", tampered.security_digest());
+    assert!(!rendered.contains("first-secret"));
+    assert!(rendered.contains("integrity check failed"));
 }
