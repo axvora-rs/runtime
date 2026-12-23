@@ -223,7 +223,7 @@ dependencies = [
 [[package]]
 name = "axvora-crypto"
 version = "0.2.1"
-source = "git+https://github.com/axvora-rs/crypto?rev=8b1337bb91aa85bfaaf9af5b9b370b7c39b28f1d#8b1337bb91aa85bfaaf9af5b9b370b7c39b28f1d"
+source = "git+https://github.com/axvora-rs/crypto?rev=fe7b8aa782c3a3c0da7e460eb4886d3e7a8a72eb#fe7b8aa782c3a3c0da7e460eb4886d3e7a8a72eb"
 dependencies = [
  "serde",
  "serde_json",
