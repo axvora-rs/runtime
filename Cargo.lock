@@ -71,6 +71,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -157,25 +158,28 @@ dependencies = [
 [[package]]
 name = "axvora-auth"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/identity?rev=51179a2ada2c8ed1b9ddc0b44e79778978840d29#51179a2ada2c8ed1b9ddc0b44e79778978840d29"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64ct",
  "getrandom 0.3.4",
+ "jsonwebtoken",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
  "subtle",
  "thiserror",
+ "url",
 ]
 
 [[package]]
 name = "axvora-authz"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/identity?rev=51179a2ada2c8ed1b9ddc0b44e79778978840d29#51179a2ada2c8ed1b9ddc0b44e79778978840d29"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 
@@ -199,7 +203,6 @@ dependencies = [
 [[package]]
 name = "axvora-core"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/foundation?rev=5cd1d413c697a669075f0461ce46e2abb640ce8c#5cd1d413c697a669075f0461ce46e2abb640ce8c"
 dependencies = [
  "async-trait",
  "serde",
@@ -209,7 +212,6 @@ dependencies = [
 [[package]]
 name = "axvora-crypto"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/crypto?rev=0c3c2026662e5a6d958f60879e532219f417cb1d#0c3c2026662e5a6d958f60879e532219f417cb1d"
 dependencies = [
  "serde",
  "serde_json",
@@ -221,7 +223,6 @@ dependencies = [
 [[package]]
 name = "axvora-db"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/data?rev=439a6e0dd9bb9d3f99e1deeb5e1e445eae2217aa#439a6e0dd9bb9d3f99e1deeb5e1e445eae2217aa"
 dependencies = [
  "async-trait",
  "serde",
@@ -260,6 +261,8 @@ dependencies = [
 name = "axvora-observability"
 version = "0.0.1"
 dependencies = [
+ "axvora-core",
+ "axvora-tenancy",
  "getrandom 0.3.4",
  "jiff",
  "reqwest",
@@ -282,12 +285,17 @@ dependencies = [
 [[package]]
 name = "axvora-tenancy"
 version = "0.0.1"
-source = "git+https://github.com/axvora-rs/identity?rev=51179a2ada2c8ed1b9ddc0b44e79778978840d29#51179a2ada2c8ed1b9ddc0b44e79778978840d29"
 dependencies = [
  "serde",
  "serde_json",
  "thiserror",
 ]
+
+[[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "base64"
@@ -369,7 +377,7 @@ checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -630,7 +638,7 @@ dependencies = [
  "js-sys",
  "libc",
  "r-efi 6.0.0",
- "rand_core",
+ "rand_core 0.10.1",
  "wasm-bindgen",
 ]
 
@@ -726,7 +734,7 @@ version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -993,6 +1001,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsonwebtoken"
+version = "10.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0529410abe238729a60b108898784df8984c87f6054c9c4fcacc47e4803c1ce1"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "getrandom 0.2.17",
+ "js-sys",
+ "pem",
+ "serde",
+ "serde_json",
+ "signature",
+ "simple_asn1",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1130,6 +1155,16 @@ name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
+
+[[package]]
+name = "pem"
+version = "3.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
+dependencies = [
+ "base64 0.22.1",
+ "serde_core",
+]
 
 [[package]]
 name = "percent-encoding"
@@ -1274,7 +1309,16 @@ checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
- "rand_core",
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
+dependencies = [
+ "getrandom 0.2.17",
 ]
 
 [[package]]
@@ -1289,7 +1333,7 @@ version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -1311,7 +1355,7 @@ version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-core",
  "futures-util",
@@ -1355,7 +1399,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -1456,7 +1500,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -1630,6 +1674,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+dependencies = [
+ "rand_core 0.6.4",
+]
+
+[[package]]
 name = "simd_cesu8"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1644,6 +1697,18 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simple_asn1"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d585997b0ac10be3c5ee635f1bab02d512760d14b7c468801ac8a01d9ae5f1d"
+dependencies = [
+ "num-bigint",
+ "num-traits",
+ "thiserror",
+ "time",
+]
 
 [[package]]
 name = "slab"
@@ -2019,6 +2084,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"
@@ -2430,3 +2501,131 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[patch.unused]]
+name = "axvora-ai"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-audit"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-calendar"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-documents"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-flags"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-i18n"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-notifications"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-transfer"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-workflow"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-ai"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-audit"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-calendar"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-documents"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-flags"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-i18n"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-integration"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-jobs"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-messaging"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-notifications"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-query"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-service-catalog"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-storage"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-transfer"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-workflow"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-query"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-service-catalog"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-jobs"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-messaging"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-integration"
+version = "0.0.1"
+
+[[patch.unused]]
+name = "axvora-storage"
+version = "0.0.1"
