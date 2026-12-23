@@ -13,6 +13,14 @@ use axvora_core::ServiceId;
 use serde::{Serialize, de::DeserializeOwned};
 use thiserror::Error;
 
+mod discovery;
+mod egress;
+pub use discovery::{
+    DiscoveryError, DynamicServiceDiscovery, ServiceDiscovery, ServiceEndpoint, ServiceHealth,
+    StaticServiceDiscovery,
+};
+pub use egress::{Destination, EgressError, EgressPolicy, IpNetwork};
+
 /// Resource name used by `axvora-host` to inject a [`ServiceClient`].
 pub const SERVICE_CLIENT_RESOURCE: &str = "axvora.service_client";
 
@@ -63,6 +71,12 @@ pub enum TransportError {
     /// The service has no remaining request capacity.
     #[error("service `{service}` has exhausted its request capacity")]
     Overloaded { service: ServiceId },
+    /// An outbound payload was blocked by the configured data-loss policy.
+    #[error("service `{service}` payload was blocked by data-loss prevention")]
+    DlpBlocked { service: ServiceId },
+    /// The endpoint host was rejected by the egress policy.
+    #[error("service `{service}` endpoint host is not allowed by the egress policy")]
+    EgressDenied { service: ServiceId },
     /// An in-process handler could not decode the request contract.
     #[error("service `{service}` received an invalid request contract")]
     InvalidRequest { service: ServiceId },
@@ -112,6 +126,18 @@ pub trait ServiceTransport: Send + Sync {
         path: &str,
         request: Vec<u8>,
     ) -> Result<Vec<u8>, TransportError>;
+}
+
+#[async_trait]
+impl<T: ServiceTransport + ?Sized> ServiceTransport for Arc<T> {
+    async fn send(
+        &self,
+        service: &ServiceId,
+        path: &str,
+        request: Vec<u8>,
+    ) -> Result<Vec<u8>, TransportError> {
+        (**self).send(service, path, request).await
+    }
 }
 
 /// Typed client facade over a replaceable service transport.

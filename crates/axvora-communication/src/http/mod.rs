@@ -1,6 +1,12 @@
-use std::{collections::BTreeMap, fmt, net::IpAddr, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    net::IpAddr,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 
-use axvora_core::ServiceId;
+use axvora_core::{DlpDecision, DlpPolicy, ServiceId};
 use reqwest::{
     Certificate, Client, Url,
     header::{AUTHORIZATION, HeaderValue},
@@ -9,8 +15,10 @@ use reqwest::{
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
-use crate::{ServiceTransport, TransportError, is_valid_operation_path};
-
+use crate::{
+    DiscoveryError, EgressPolicy, ServiceDiscovery, ServiceTransport, TransportError,
+    is_valid_operation_path,
+};
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_BODY_LIMIT: usize = 1024 * 1024;
 const DEFAULT_MAX_IN_FLIGHT: usize = 64;
@@ -173,6 +181,16 @@ pub enum EndpointError {
     /// A service endpoint can be configured only once.
     #[error("service endpoint is already configured")]
     DuplicateService,
+    /// Discovery returned no endpoint for the requested service.
+    #[error("service discovery has no endpoint for the requested service")]
+    UnknownService,
+    /// Discovery reports the service as unavailable.
+    #[error("service discovery reports the requested service as unavailable")]
+    UnavailableService,
+    /// The discovered endpoint requires SPIFFE mutual TLS, which the bearer
+    /// HTTP transport cannot provide.
+    #[error("discovered endpoint requires SPIFFE mutual TLS")]
+    RequiresMutualTls,
     /// At least one endpoint is required to build an HTTP transport.
     #[error("at least one service endpoint is required")]
     NoEndpoints,
@@ -182,16 +200,28 @@ pub enum EndpointError {
     /// A configured trusted certificate is not valid DER.
     #[error("trusted service root certificate is invalid")]
     InvalidTrustedRoot,
+    /// The endpoint host is not permitted by the egress policy.
+    #[error("service endpoint host is not allowed by the egress policy")]
+    EgressDenied,
 }
 
 struct Endpoint {
     base_url: Url,
-    authorization: BearerToken,
+    /// Shared so a composed application can rotate one service credential
+    /// without rebuilding the transport or touching other services.
+    authorization: Arc<RwLock<BearerToken>>,
+    /// Optional content policy applied to every outbound request body.
+    dlp: Option<DlpPolicy>,
+    /// Optional host allowlist re-checked for every request.
+    egress: Option<EgressPolicy>,
     timeout: Duration,
     max_request_bytes: usize,
     max_response_bytes: usize,
     semaphore: Arc<Semaphore>,
     queue: Arc<Semaphore>,
+    /// When present, the base URL is re-resolved for every request so endpoint
+    /// and health updates take effect without rebuilding the transport.
+    discovery: Option<Arc<dyn ServiceDiscovery>>,
 }
 
 /// Bounded HTTP implementation of the provider-neutral service transport.
@@ -205,16 +235,63 @@ impl HttpServiceTransport {
     pub fn builder() -> HttpServiceTransportBuilder {
         HttpServiceTransportBuilder::default()
     }
+
+    /// Replaces the bearer credential for one service. In-flight requests keep
+    /// the credential they read; later requests use the new value. The token is
+    /// never returned or logged.
+    pub fn rotate_bearer_token(
+        &self,
+        service: &ServiceId,
+        token: BearerToken,
+    ) -> Result<(), TransportError> {
+        let endpoint =
+            self.endpoints
+                .get(service)
+                .ok_or_else(|| TransportError::UnknownService {
+                    service: service.clone(),
+                })?;
+        let mut authorization =
+            endpoint
+                .authorization
+                .write()
+                .map_err(|_| TransportError::Unavailable {
+                    service: service.clone(),
+                })?;
+        *authorization = token;
+        Ok(())
+    }
 }
 
 /// Builder for service-specific endpoint, authentication, and resource limits.
 #[derive(Default)]
 pub struct HttpServiceTransportBuilder {
-    endpoints: BTreeMap<ServiceId, HttpServiceEndpoint>,
+    endpoints: BTreeMap<ServiceId, ConfiguredEndpoint>,
     trusted_roots: Vec<Certificate>,
+    dlp: Option<DlpPolicy>,
+    egress: Option<EgressPolicy>,
+}
+
+struct ConfiguredEndpoint {
+    endpoint: HttpServiceEndpoint,
+    discovery: Option<Arc<dyn ServiceDiscovery>>,
 }
 
 impl HttpServiceTransportBuilder {
+    /// Applies a content policy to every outbound request body. A blocked
+    /// payload is never sent; a redacted payload is re-checked against the
+    /// service size limit.
+    pub fn with_dlp(mut self, policy: DlpPolicy) -> Self {
+        self.dlp = Some(policy);
+        self
+    }
+
+    /// Restricts every endpoint, including dynamically discovered ones, to the
+    /// hosts allowed by `policy`.
+    pub fn with_egress_policy(mut self, policy: EgressPolicy) -> Self {
+        self.egress = Some(policy);
+        self
+    }
+
     /// Adds a trusted root certificate encoded as DER.
     ///
     /// The certificate is merged with the platform or bundled trust store. TLS
@@ -238,7 +315,80 @@ impl HttpServiceTransportBuilder {
         if self.endpoints.contains_key(&service) {
             return Err(EndpointError::DuplicateService);
         }
-        self.endpoints.insert(service, endpoint);
+        if let Some(egress) = &self.egress
+            && !egress.allows(endpoint.base_url.as_str())
+        {
+            return Err(EndpointError::EgressDenied);
+        }
+        self.endpoints.insert(
+            service,
+            ConfiguredEndpoint {
+                endpoint,
+                discovery: None,
+            },
+        );
+        Ok(self)
+    }
+
+    /// Resolves one endpoint from a discovery provider.
+    ///
+    /// Endpoints that require SPIFFE mutual TLS are rejected: this transport
+    /// authenticates with a bearer token and must not silently ignore the
+    /// discovered peer identity requirement.
+    pub fn discovered_endpoint(
+        self,
+        service: ServiceId,
+        discovery: &impl ServiceDiscovery,
+        authorization: BearerToken,
+    ) -> Result<Self, EndpointError> {
+        let discovered = discovery.resolve(&service).map_err(|error| match error {
+            DiscoveryError::UnknownService => EndpointError::UnknownService,
+            _ => EndpointError::UnavailableService,
+        })?;
+        if discovered.spiffe_id.is_some() {
+            return Err(EndpointError::RequiresMutualTls);
+        }
+        if let Some(egress) = &self.egress
+            && !egress.allows(&discovered.uri)
+        {
+            return Err(EndpointError::EgressDenied);
+        }
+        let endpoint = HttpServiceEndpoint::new(&discovered.uri, authorization)?;
+        self.endpoint(service, endpoint)
+    }
+
+    /// Registers a service whose endpoint and health are re-resolved from
+    /// `discovery` for every request. The initial endpoint is validated now;
+    /// later unavailability rejects the call instead of using a stale URL.
+    pub fn dynamic_endpoint(
+        mut self,
+        service: ServiceId,
+        discovery: Arc<dyn ServiceDiscovery>,
+        authorization: BearerToken,
+    ) -> Result<Self, EndpointError> {
+        if self.endpoints.contains_key(&service) {
+            return Err(EndpointError::DuplicateService);
+        }
+        let discovered = discovery.resolve(&service).map_err(|error| match error {
+            DiscoveryError::UnknownService => EndpointError::UnknownService,
+            _ => EndpointError::UnavailableService,
+        })?;
+        if discovered.spiffe_id.is_some() {
+            return Err(EndpointError::RequiresMutualTls);
+        }
+        if let Some(egress) = &self.egress
+            && !egress.allows(&discovered.uri)
+        {
+            return Err(EndpointError::EgressDenied);
+        }
+        let endpoint = HttpServiceEndpoint::new(&discovered.uri, authorization)?;
+        self.endpoints.insert(
+            service,
+            ConfiguredEndpoint {
+                endpoint,
+                discovery: Some(discovery),
+            },
+        );
         Ok(self)
     }
 
@@ -247,27 +397,39 @@ impl HttpServiceTransportBuilder {
         if self.endpoints.is_empty() {
             return Err(EndpointError::NoEndpoints);
         }
+        let egress = self.egress;
         let client_builder = Client::builder().redirect(Policy::none());
+        let client_builder = match &egress {
+            Some(policy) => client_builder.no_proxy().dns_resolver(ValidatedResolver {
+                policy: Arc::new(policy.clone()),
+            }),
+            None => client_builder,
+        };
         let client_builder = if self.trusted_roots.is_empty() {
             client_builder
         } else {
             client_builder.tls_certs_merge(self.trusted_roots)
         };
         let client = client_builder.build().map_err(EndpointError::ClientBuild)?;
+        let dlp = self.dlp;
         let endpoints = self
             .endpoints
             .into_iter()
-            .map(|(service, config)| {
+            .map(|(service, configured)| {
+                let config = configured.endpoint;
                 (
                     service,
                     Endpoint {
                         base_url: config.base_url,
-                        authorization: config.authorization,
+                        authorization: Arc::new(RwLock::new(config.authorization)),
+                        dlp: dlp.clone(),
+                        egress: egress.clone(),
                         timeout: config.timeout,
                         max_request_bytes: config.max_request_bytes,
                         max_response_bytes: config.max_response_bytes,
                         semaphore: Arc::new(Semaphore::new(config.max_in_flight)),
                         queue: Arc::new(Semaphore::new(config.max_queued)),
+                        discovery: configured.discovery,
                     },
                 )
             })
@@ -295,17 +457,89 @@ impl ServiceTransport for HttpServiceTransport {
                 service: service.clone(),
             });
         }
+        let request = match &endpoint.dlp {
+            Some(policy) => {
+                let text =
+                    std::str::from_utf8(&request).map_err(|_| TransportError::DlpBlocked {
+                        service: service.clone(),
+                    })?;
+                let inspection = policy
+                    .inspect(text)
+                    .map_err(|_| TransportError::DlpBlocked {
+                        service: service.clone(),
+                    })?;
+                match inspection.decision(policy) {
+                    DlpDecision::Allow => request,
+                    DlpDecision::Redact => inspection
+                        .redact(policy, text)
+                        .map_err(|_| TransportError::DlpBlocked {
+                            service: service.clone(),
+                        })?
+                        .into_bytes(),
+                    DlpDecision::Block => {
+                        return Err(TransportError::DlpBlocked {
+                            service: service.clone(),
+                        });
+                    }
+                }
+            }
+            None => request,
+        };
         if request.len() > endpoint.max_request_bytes {
             return Err(TransportError::RequestTooLarge {
                 service: service.clone(),
             });
         }
-        let url = endpoint
-            .base_url
+        let base_url = match &endpoint.discovery {
+            Some(discovery) => {
+                let discovered = discovery.resolve(service).map_err(|error| match error {
+                    DiscoveryError::UnknownService => TransportError::UnknownService {
+                        service: service.clone(),
+                    },
+                    _ => TransportError::Unavailable {
+                        service: service.clone(),
+                    },
+                })?;
+                if discovered.spiffe_id.is_some() {
+                    return Err(TransportError::Unavailable {
+                        service: service.clone(),
+                    });
+                }
+                let authorization = endpoint
+                    .authorization
+                    .read()
+                    .map_err(|_| TransportError::Unavailable {
+                        service: service.clone(),
+                    })?
+                    .clone();
+                HttpServiceEndpoint::new(&discovered.uri, authorization)
+                    .map_err(|_| TransportError::Unavailable {
+                        service: service.clone(),
+                    })?
+                    .base_url
+            }
+            None => endpoint.base_url.clone(),
+        };
+        if let Some(egress) = &endpoint.egress
+            && !egress.allows(base_url.as_str())
+        {
+            return Err(TransportError::EgressDenied {
+                service: service.clone(),
+            });
+        }
+        let url = base_url
             .join(path)
             .map_err(|_| TransportError::InvalidPath {
                 service: service.clone(),
             })?;
+        let authorization = endpoint
+            .authorization
+            .read()
+            .map_err(|_| TransportError::Unavailable {
+                service: service.clone(),
+            })?
+            .0
+            .clone();
         let future = async {
             let _permit = match endpoint.semaphore.clone().try_acquire_owned() {
                 Ok(permit) => permit,
@@ -331,7 +565,7 @@ impl ServiceTransport for HttpServiceTransport {
             let mut response = self
                 .client
                 .post(url)
-                .header(AUTHORIZATION, endpoint.authorization.0.clone())
+                .header(AUTHORIZATION, authorization)
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(request)
                 .timeout(endpoint.timeout)
@@ -373,6 +607,29 @@ impl ServiceTransport for HttpServiceTransport {
                 service: service.clone(),
             }),
         }
+    }
+}
+
+/// DNS resolver that validates every returned address against the egress
+/// policy before the HTTP client can connect to it.
+struct ValidatedResolver {
+    policy: Arc<EgressPolicy>,
+}
+
+impl reqwest::dns::Resolve for ValidatedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let policy = Arc::clone(&self.policy);
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let resolved = tokio::net::lookup_host((host.as_str(), 0))
+                .await
+                .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)?
+                .collect::<Vec<_>>();
+            policy
+                .validate_addresses(&host, &resolved)
+                .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)?;
+            Ok(Box::new(resolved.into_iter()) as reqwest::dns::Addrs)
+        })
     }
 }
 

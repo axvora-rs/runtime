@@ -54,6 +54,25 @@ impl ServiceCall for RedirectPing {
     const PATH: &'static str = "v1/redirect";
 }
 
+#[derive(Serialize)]
+struct AuthEcho;
+
+impl ServiceCall for AuthEcho {
+    type Response = Pong;
+    const SERVICE_ID: &'static str = "catalog";
+    const PATH: &'static str = "v1/auth";
+}
+
+async fn echo_authorization(headers: HeaderMap) -> Json<Pong> {
+    Json(Pong {
+        value: headers
+            .get("authorization")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned(),
+    })
+}
+
 async fn start_server(router: Router) -> (String, tokio::task::JoinHandle<()>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -440,6 +459,320 @@ async fn unit_response() -> Result<Json<()>, Infallible> {
     Ok(Json(()))
 }
 
+async fn echo_ping(Json(ping): Json<Ping>) -> Json<Pong> {
+    Json(Pong { value: ping.value })
+}
+
+#[tokio::test]
+async fn bearer_credentials_rotate_per_service_at_runtime() {
+    use std::sync::Arc;
+
+    use axvora_core::ServiceId;
+
+    let router = Router::new().route("/v1/auth", post(echo_authorization));
+    let (base_url, task) = start_server(router).await;
+    let service = ServiceId::new("catalog").unwrap_or_else(|error| panic!("service: {error}"));
+    let endpoint = HttpServiceEndpoint::new(
+        &base_url,
+        BearerToken::new("token-a").unwrap_or_else(|error| panic!("token: {error}")),
+    )
+    .unwrap_or_else(|error| panic!("endpoint: {error}"));
+    let transport = Arc::new(
+        HttpServiceTransport::builder()
+            .endpoint(service.clone(), endpoint)
+            .and_then(|builder| builder.build())
+            .unwrap_or_else(|error| panic!("transport: {error}")),
+    );
+    let client = ServiceClient::new(transport.clone());
+
+    let first = client
+        .call(&AuthEcho)
+        .await
+        .unwrap_or_else(|error| panic!("first call: {error}"));
+    assert_eq!(first.value, "Bearer token-a");
+
+    transport
+        .rotate_bearer_token(
+            &service,
+            BearerToken::new("token-b").unwrap_or_else(|error| panic!("token: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("rotate: {error}"));
+    let second = client
+        .call(&AuthEcho)
+        .await
+        .unwrap_or_else(|error| panic!("second call: {error}"));
+    assert_eq!(second.value, "Bearer token-b");
+
+    let unknown = ServiceId::new("orders").unwrap_or_else(|error| panic!("service: {error}"));
+    assert!(matches!(
+        transport.rotate_bearer_token(
+            &unknown,
+            BearerToken::new("token-c").unwrap_or_else(|error| panic!("token: {error}"))
+        ),
+        Err(TransportError::UnknownService { .. })
+    ));
+    task.abort();
+}
+
+#[tokio::test]
+async fn dlp_blocks_or_redacts_outbound_payloads() {
+    use axvora_core::{DataClass, DlpAction, DlpPolicy, ServiceId};
+
+    let router = Router::new().route("/v1/ping", post(echo_ping));
+    let (base_url, task) = start_server(router).await;
+    let service = ServiceId::new("catalog").unwrap_or_else(|error| panic!("service: {error}"));
+    let endpoint = || {
+        HttpServiceEndpoint::new(
+            &base_url,
+            BearerToken::new("test-token").unwrap_or_else(|error| panic!("token: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+    };
+
+    let block = DlpPolicy::new(DlpAction::Block, [DataClass::Email], 8, 4096)
+        .unwrap_or_else(|error| panic!("policy: {error}"));
+    let transport = HttpServiceTransport::builder()
+        .endpoint(service.clone(), endpoint())
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+        .with_dlp(block)
+        .build()
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    let error = ServiceClient::new(transport)
+        .call(&Ping {
+            value: "alice@example.test".to_owned(),
+        })
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("blocked payload must fail"));
+    assert!(matches!(
+        error,
+        ServiceCallError::Transport(TransportError::DlpBlocked { .. })
+    ));
+
+    let redact = DlpPolicy::new(DlpAction::Redact, [DataClass::Email], 8, 4096)
+        .unwrap_or_else(|error| panic!("policy: {error}"));
+    let transport = HttpServiceTransport::builder()
+        .endpoint(service, endpoint())
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+        .with_dlp(redact)
+        .build()
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    let pong = ServiceClient::new(transport)
+        .call(&Ping {
+            value: "alice@example.test".to_owned(),
+        })
+        .await
+        .unwrap_or_else(|error| panic!("redacted call: {error}"));
+    assert_eq!(pong.value, "[REDACTED:email]");
+    task.abort();
+}
+
+#[tokio::test]
+async fn egress_network_policy_validates_the_actual_connection_target() {
+    use axvora_core::ServiceId;
+
+    use crate::{EgressPolicy, IpNetwork};
+
+    let router = Router::new().route("/v1/ping", post(echo_ping));
+    let (base_url, task) = start_server(router).await;
+    let service = ServiceId::new("catalog").unwrap_or_else(|error| panic!("service: {error}"));
+    let endpoint = |url: &str| {
+        HttpServiceEndpoint::new(
+            url,
+            BearerToken::new("test-token").unwrap_or_else(|error| panic!("token: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+    };
+
+    // A literal IP is the connection target directly, so network policy is
+    // checked without any DNS step.
+    let restricted = EgressPolicy::new(["127.0.0.1"])
+        .unwrap_or_else(|error| panic!("{error}"))
+        .with_allowed_networks([
+            IpNetwork::parse("192.0.2.0/24").unwrap_or_else(|error| panic!("{error}"))
+        ]);
+    assert!(matches!(
+        HttpServiceTransport::builder()
+            .with_egress_policy(restricted)
+            .endpoint(service.clone(), endpoint(&base_url)),
+        Err(EndpointError::EgressDenied)
+    ));
+
+    // A domain goes through the validating DNS resolver before connecting.
+    let localhost = base_url.replace("127.0.0.1", "localhost");
+    let restricted = EgressPolicy::new(["localhost"])
+        .unwrap_or_else(|error| panic!("{error}"))
+        .with_allowed_networks([
+            IpNetwork::parse("192.0.2.0/24").unwrap_or_else(|error| panic!("{error}"))
+        ]);
+    let transport = HttpServiceTransport::builder()
+        .with_egress_policy(restricted)
+        .endpoint(service.clone(), endpoint(&localhost))
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+        .build()
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    let error = ServiceClient::new(transport)
+        .call(&Ping {
+            value: "denied".to_owned(),
+        })
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("resolved address outside the allowed network must fail"));
+    assert!(matches!(
+        error,
+        ServiceCallError::Transport(TransportError::Unavailable { .. })
+    ));
+
+    let allowed = EgressPolicy::new(["localhost"])
+        .unwrap_or_else(|error| panic!("{error}"))
+        .with_allowed_networks([
+            IpNetwork::parse("127.0.0.0/8").unwrap_or_else(|error| panic!("{error}")),
+            IpNetwork::parse("::1/128").unwrap_or_else(|error| panic!("{error}")),
+        ]);
+    let transport = HttpServiceTransport::builder()
+        .with_egress_policy(allowed)
+        .endpoint(service, endpoint(&localhost))
+        .unwrap_or_else(|error| panic!("endpoint: {error}"))
+        .build()
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    assert!(
+        ServiceClient::new(transport)
+            .call(&Ping {
+                value: "allowed".to_owned(),
+            })
+            .await
+            .is_ok()
+    );
+    task.abort();
+}
+
+#[tokio::test]
+async fn egress_policy_rechecks_dynamically_resolved_hosts() {
+    use std::sync::Arc;
+
+    use axvora_core::ServiceId;
+
+    use crate::{DynamicServiceDiscovery, EgressPolicy, IpNetwork, ServiceEndpoint};
+
+    let router = Router::new().route("/v1/ping", post(echo_ping));
+    let (base_url, task) = start_server(router).await;
+    let id = ServiceId::new("catalog").unwrap_or_else(|error| panic!("service id: {error}"));
+    let discovery = Arc::new(
+        DynamicServiceDiscovery::new(2).unwrap_or_else(|error| panic!("discovery: {error}")),
+    );
+    discovery
+        .upsert(
+            id.clone(),
+            ServiceEndpoint::new(&base_url).unwrap_or_else(|error| panic!("endpoint: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("upsert: {error}"));
+    let token = BearerToken::new("test-token").unwrap_or_else(|error| panic!("token: {error}"));
+    let egress = EgressPolicy::new(["127.0.0.1"])
+        .unwrap_or_else(|error| panic!("{error}"))
+        .with_allowed_networks([
+            IpNetwork::parse("127.0.0.0/8").unwrap_or_else(|error| panic!("{error}"))
+        ]);
+    let transport = HttpServiceTransport::builder()
+        .with_egress_policy(egress)
+        .dynamic_endpoint(id.clone(), discovery.clone(), token)
+        .and_then(|builder| builder.build())
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    let client = ServiceClient::new(transport);
+    assert!(
+        client
+            .call(&Ping {
+                value: "allowed".to_owned(),
+            })
+            .await
+            .is_ok()
+    );
+
+    let localhost = base_url.replace("127.0.0.1", "localhost");
+    discovery
+        .upsert(
+            id,
+            ServiceEndpoint::new(&localhost).unwrap_or_else(|error| panic!("endpoint: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("upsert: {error}"));
+    let error = client
+        .call(&Ping {
+            value: "denied".to_owned(),
+        })
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("unlisted host must fail"));
+    assert!(matches!(
+        error,
+        ServiceCallError::Transport(TransportError::EgressDenied { .. })
+    ));
+    task.abort();
+}
+
+#[tokio::test]
+async fn dynamic_discovery_re_resolves_and_health_gates_routing() {
+    use std::sync::Arc;
+
+    use axvora_core::ServiceId;
+
+    use crate::{DynamicServiceDiscovery, ServiceDiscovery, ServiceEndpoint, ServiceHealth};
+
+    let router = Router::new().route("/v1/ping", post(echo_ping));
+    let (base_url, task) = start_server(router).await;
+    let id = ServiceId::new("catalog").unwrap_or_else(|error| panic!("service id: {error}"));
+    let discovery = Arc::new(
+        DynamicServiceDiscovery::new(2).unwrap_or_else(|error| panic!("discovery: {error}")),
+    );
+    discovery
+        .upsert(
+            id.clone(),
+            ServiceEndpoint::new(&base_url).unwrap_or_else(|error| panic!("endpoint: {error}")),
+        )
+        .unwrap_or_else(|error| panic!("upsert: {error}"));
+    let token = BearerToken::new("test-token").unwrap_or_else(|error| panic!("token: {error}"));
+    let transport = HttpServiceTransport::builder()
+        .dynamic_endpoint(id.clone(), discovery.clone(), token)
+        .and_then(|builder| builder.build())
+        .unwrap_or_else(|error| panic!("transport: {error}"));
+    let client = ServiceClient::new(transport);
+
+    let pong = client
+        .call(&Ping {
+            value: "one".to_owned(),
+        })
+        .await
+        .unwrap_or_else(|error| panic!("first call: {error}"));
+    assert_eq!(pong.value, "one");
+
+    discovery
+        .set_health(&id, ServiceHealth::Unavailable)
+        .unwrap_or_else(|error| panic!("health: {error}"));
+    let error = client
+        .call(&Ping {
+            value: "two".to_owned(),
+        })
+        .await
+        .err()
+        .unwrap_or_else(|| panic!("unavailable service must fail"));
+    assert!(matches!(
+        error,
+        ServiceCallError::Transport(TransportError::Unavailable { .. })
+    ));
+
+    discovery
+        .set_health(&id, ServiceHealth::Ready)
+        .unwrap_or_else(|error| panic!("health: {error}"));
+    assert!(
+        client
+            .call(&Ping {
+                value: "three".to_owned(),
+            })
+            .await
+            .is_ok()
+    );
+    assert!(discovery.endpoint(&id).is_some());
+    task.abort();
+}
+
 #[tokio::test]
 async fn unknown_service_maps_to_a_typed_error() {
     let router = Router::new().route("/v1/ping", post(unit_response));
@@ -468,4 +801,57 @@ async fn unknown_service_maps_to_a_typed_error() {
         ServiceCallError::Transport(TransportError::UnknownService { .. })
     ));
     task.abort();
+}
+
+#[test]
+fn discovery_adapts_to_http_and_rejects_spiffe_mtls_endpoints() {
+    use axvora_core::ServiceId;
+
+    use crate::{ServiceEndpoint, StaticServiceDiscovery};
+
+    let Ok(id) = ServiceId::new("payments") else {
+        panic!("service id")
+    };
+    let Ok(token) = BearerToken::new("test-token") else {
+        panic!("bearer token")
+    };
+    let Ok(endpoint) = ServiceEndpoint::new("https://payments.internal") else {
+        panic!("endpoint")
+    };
+    let mut discovery = StaticServiceDiscovery::new();
+    discovery.insert(id.clone(), endpoint);
+    let Some(builder) = HttpServiceTransport::builder()
+        .discovered_endpoint(id.clone(), &discovery, token.clone())
+        .ok()
+    else {
+        panic!("discovered endpoint")
+    };
+    assert!(matches!(
+        builder.discovered_endpoint(id.clone(), &discovery, token.clone()),
+        Err(EndpointError::DuplicateService)
+    ));
+
+    let Ok(spiffe_endpoint) = ServiceEndpoint::new("https://payments.internal")
+        .and_then(|endpoint| endpoint.with_spiffe_id("spiffe://axvora.test/payments"))
+    else {
+        panic!("spiffe endpoint")
+    };
+    let mut spiffe_discovery = StaticServiceDiscovery::new();
+    spiffe_discovery.insert(id.clone(), spiffe_endpoint);
+    assert!(matches!(
+        HttpServiceTransport::builder().discovered_endpoint(
+            id.clone(),
+            &spiffe_discovery,
+            token.clone()
+        ),
+        Err(EndpointError::RequiresMutualTls)
+    ));
+    assert!(matches!(
+        HttpServiceTransport::builder().discovered_endpoint(
+            id,
+            &StaticServiceDiscovery::new(),
+            token
+        ),
+        Err(EndpointError::UnknownService)
+    ));
 }

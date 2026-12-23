@@ -99,6 +99,14 @@ in-flight calls per service unless overridden. The deadline includes waiting
 for a concurrency slot. Non-success statuses are surfaced without response
 bodies. Transport errors omit URLs and payloads.
 
+Keep one credential per service. `HttpServiceTransport::rotate_bearer_token`
+replaces a single service credential at runtime; in-flight requests keep the
+credential they already read, and later requests use the new value. Rotation
+never returns or logs the token. `DynamicServiceDiscovery` similarly allows
+endpoint and health updates while requests are running: an `Unavailable`
+service is rejected before a connection is attempted, and an updated endpoint
+is used by the next request without rebuilding the transport.
+
 For a private service CA, add its DER certificate with
 `HttpServiceTransportBuilder::trusted_root_certificate_der`. AXVORA merges it
 with the existing trust store; certificate-chain and server-name checks stay

@@ -16,7 +16,7 @@ reqwest = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { version = "1", optional = true, default-features = false, features = ["sync", "time"] }
+tokio = { version = "1", optional = true, default-features = false, features = ["sync", "time", "net"] }
 
 [features]
 default = []
