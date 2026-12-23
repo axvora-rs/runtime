@@ -84,7 +84,7 @@ impl HttpMetrics {
     }
 
     /// Tracks caller-supplied objectives. Between one and
-    /// [`MAX_HTTP_SLO_OBJECTIVES`] are accepted; each objective owns two
+    /// `MAX_HTTP_SLO_OBJECTIVES` are accepted; each objective owns two
     /// bounded gauges.
     pub fn with_slo_objectives(
         mut self,
