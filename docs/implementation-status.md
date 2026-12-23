@@ -4,7 +4,7 @@
 |---|---|
 | Scope | The `runtime` workspace: `axvora-api`, `axvora-communication`, `axvora-host`, `axvora-observability`, `axvora-resilience` |
 | Snapshot date | 2026-12-23 |
-| Version sources | workspace `0.2.1` (`Cargo.toml`); crates.io max `0.2.0`; git tags `v0.0.1`; release-policy line `0.0.2` - under reconciliation |
+| Version sources | workspace `0.2.1` (`Cargo.toml`); crates.io max `0.2.0`; git tags `v0.0.1`; release-policy line `0.2.1` authoritative (maintainer decision 2026-12-23) |
 | Profile | Advanced |
 | Authority | Source code, tests, and manifests are authoritative. This table is a dated snapshot; if it disagrees with the source, the source wins and the discrepancy is reported (DA-K3, DA-K4). |
 
