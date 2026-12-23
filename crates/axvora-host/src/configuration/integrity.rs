@@ -146,6 +146,17 @@ impl ApplicationConfig {
         self.integrity.verify(self)
     }
 
+    /// Recomputes the integrity digest after intentional mutations.
+    ///
+    /// Production loaders must parse once and never reseal. Use this only for
+    /// deliberate isolation changes such as replacing a database URL and
+    /// setting `environment = "test"` before composing a host in tests.
+    /// Resealing asserts that the current in-memory values are the trusted
+    /// configuration; it does not authenticate an external source.
+    pub fn reseal_integrity(&mut self) {
+        self.integrity = ConfigIntegrity::compute(self);
+    }
+
     /// Hexadecimal digest of the security-relevant configuration.
     pub fn security_digest(&self) -> String {
         self.integrity.to_hex()

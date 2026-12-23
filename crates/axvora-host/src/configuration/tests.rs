@@ -240,6 +240,19 @@ fn unchanged_configuration_passes_integrity_check() {
 }
 
 #[test]
+fn reseal_accepts_intentional_test_isolation_mutations() {
+    let mut config = security_config("token", "https://orders.internal/");
+    config.environment = "test".into();
+    config.databases[0].url = "sqlite://isolated.db?mode=rwc".into();
+    assert!(matches!(
+        config.verify_integrity(),
+        Err(ConfigurationError::IntegrityMismatch)
+    ));
+    config.reseal_integrity();
+    assert!(config.verify_integrity().is_ok());
+}
+
+#[test]
 fn mutated_security_fields_fail_closed() {
     let mut tls = security_config("token", "https://orders.internal/");
     tls.databases[0].tls_mode = axvora_db::DatabaseTlsMode::Disabled;
