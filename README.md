@@ -15,9 +15,9 @@
 
 ---
 
-Application hosting, HTTP API primitives, service communication, observability and resilience for AXVORA. This repository is independently buildable.
+Application hosting, HTTP API primitives, service communication, observability and resilience for AXVORA.
 
-## Packages (pin 0.2.1 explicitly)
+## Install
 
 ```toml
 [dependencies]
@@ -29,19 +29,8 @@ axvora-resilience = "0.2.1"      # circuit breakers, rate limiting, timeouts
 ```
 
 Requires Rust 1.94 or newer. Pre-1.0: APIs may change between minor releases.
-The authoritative ecosystem line is `0.2.1`; pin it explicitly — a bare
-`cargo add` resolves the historical `0.2.0` artifact, a premature release kept
-only for transparency. Until `0.2.1` is published (publication requires
-separate authorization), pin the Git revision. This checkout's history carries
-the local `v0.0.1` tag; see [CHANGELOG.md](CHANGELOG.md) and the
-[version policy](https://github.com/axvora-rs/axvora/blob/master/docs/version-policy.md)
-(branch `master`, unreleased).
 
 Notable features: `axvora-host` — `security`, `session`, `csrf`, `service-http`, `service-communication`, `request-debug`, `ai-config`, `crypto`, `health`, `oidc`; `axvora-communication` — `http`; `axvora-observability` — `logging`, `otlp-http`, `request-debug`. Provider features stay opt-in.
-
-## Local ecosystem build
-
-This repository is independently buildable from a published crates.io `0.2.1` release once authorized; until then, pin the Git revision as described above. For cross-repository development inside the local ecosystem checkout, the coordinator's Cargo configuration patches the git-pinned AXVORA dependencies to sibling repositories. No machine-specific paths are stored in these manifests.
 
 ## Verification
 
