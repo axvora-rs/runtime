@@ -18,6 +18,8 @@ pub use session::{
     CurrentSession, Session, SessionConfig, SessionManager, SessionSameSite, require_session,
     session_middleware, with_cookie,
 };
+#[cfg(feature = "oidc")]
+pub mod oidc_login;
 #[cfg(feature = "security")]
 pub mod security;
 

@@ -156,6 +156,12 @@ impl Session {
         self.data.insert(key.into(), value.into());
     }
 
+    /// Removes one session value. Persist the change with
+    /// [`SessionManager::save`].
+    pub fn remove(&mut self, key: &str) -> Option<String> {
+        self.data.remove(key)
+    }
+
     pub fn data(&self) -> &BTreeMap<String, String> {
         &self.data
     }

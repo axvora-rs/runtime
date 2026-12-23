@@ -478,3 +478,81 @@ async fn shutdown_timeout_caps_unrepresentable_durations() {
         .await
         .unwrap_or_else(|error| panic!("empty host should shut down: {error}"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn graceful_shutdown_drains_many_in_flight_requests() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+        sync::oneshot,
+        time::{Duration, timeout},
+    };
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|error| panic!("test listener should bind: {error}"));
+    let address = listener
+        .local_addr()
+        .unwrap_or_else(|error| panic!("test listener should have an address: {error}"));
+    let started = Arc::new(AtomicUsize::new(0));
+    let completed = Arc::new(AtomicUsize::new(0));
+    let handler_started = Arc::clone(&started);
+    let handler_completed = Arc::clone(&completed);
+    let router = Router::new().route(
+        "/work",
+        get(move || {
+            let started = Arc::clone(&handler_started);
+            let completed = Arc::clone(&handler_completed);
+            async move {
+                started.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                completed.fetch_add(1, Ordering::SeqCst);
+                "done"
+            }
+        }),
+    );
+    let (shutdown_tx, shutdown_rx) = oneshot::channel();
+    let server = tokio::spawn(serve_with_graceful_shutdown(
+        listener,
+        router,
+        async move {
+            let _ = shutdown_rx.await;
+        },
+        Duration::from_secs(2),
+    ));
+
+    let mut clients = Vec::new();
+    for _ in 0..64 {
+        clients.push(tokio::spawn(async move {
+            let mut stream = TcpStream::connect(address).await?;
+            stream
+                .write_all(b"GET /work HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .await?;
+            let mut response = Vec::new();
+            stream.read_to_end(&mut response).await?;
+            Ok::<_, std::io::Error>(())
+        }));
+    }
+    timeout(Duration::from_secs(2), async {
+        while started.load(Ordering::SeqCst) < 64 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|error| panic!("all requests should reach the handler: {error}"));
+
+    shutdown_tx
+        .send(())
+        .unwrap_or_else(|()| panic!("server shutdown signal should be received"));
+    let (result, _) = timeout(Duration::from_secs(3), server)
+        .await
+        .unwrap_or_else(|error| panic!("server drain should be bounded: {error}"))
+        .unwrap_or_else(|error| panic!("server task should complete: {error}"));
+    assert!(result.is_ok(), "in-flight requests should drain cleanly");
+    assert_eq!(completed.load(Ordering::SeqCst), 64);
+    for client in clients {
+        let _ = client.await;
+    }
+}
