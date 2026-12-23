@@ -1,4 +1,5 @@
 use super::*;
+use crate::ObservabilityError;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -69,6 +70,55 @@ fn child_spans_share_the_trace_and_carry_the_parent() {
     assert_eq!(child.parent_span_id, Some(parent.span_id));
     let encoded = encode_span(&child);
     assert_eq!(encoded["parentSpanId"], json!(parent.span_id.to_hex()));
+}
+
+#[test]
+fn remote_traceparent_links_a_child_span_across_processes() {
+    let parent = span("client");
+    let traceparent = parent.traceparent();
+    let child = Span::remote_child("server", &traceparent)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .finish();
+    assert_eq!(child.trace_id, parent.trace_id);
+    assert_eq!(child.parent_span_id, Some(parent.span_id));
+    // The child continues the same trace with a fresh span id of its own.
+    assert_ne!(child.span_id, parent.span_id);
+    assert_eq!(
+        encode_span(&child)["traceId"],
+        json!(parent.trace_id.to_hex())
+    );
+    assert_eq!(
+        encode_span(&child)["parentSpanId"],
+        json!(parent.span_id.to_hex())
+    );
+    assert!(traceparent.starts_with("00-") && traceparent.ends_with("-01"));
+    assert_eq!(traceparent.len(), 55);
+}
+
+#[test]
+fn remote_traceparent_is_strictly_bounded() {
+    let valid = span("client").traceparent();
+    let cases = [
+        String::new(),
+        "00".to_owned(),
+        valid.replace("00-", "01-"),
+        valid.to_uppercase(),
+        valid.replace('-', ""),
+        valid.replace("00-", "ff-"),
+        format!("{valid}-extra"),
+        format!("{valid}{}", "0".repeat(4096)),
+        "00-00000000000000000000000000000000-00f067aa0ba902b7-01".to_owned(),
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01".to_owned(),
+    ];
+    for case in cases {
+        let error = Span::remote_child("server", &case)
+            .err()
+            .unwrap_or_else(|| panic!("accepted invalid traceparent of {} bytes", case.len()));
+        assert_eq!(
+            error,
+            ObservabilityError::InvalidSpanId("[REDACTED]".to_owned())
+        );
+    }
 }
 
 #[test]

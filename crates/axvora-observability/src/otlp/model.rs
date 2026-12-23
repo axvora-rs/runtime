@@ -7,6 +7,12 @@ use crate::{ObservabilityError, sensitive};
 
 const INSTRUMENTATION_NAME: &str = "axvora-observability";
 
+/// W3C Trace Context version emitted in `traceparent` headers.
+const TRACE_CONTEXT_VERSION: &str = "00";
+
+/// Sampled flag emitted in `traceparent` headers.
+const TRACE_CONTEXT_FLAGS: &str = "01";
+
 /// 16-byte trace identifier.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TraceId([u8; 16]);
@@ -85,6 +91,32 @@ fn decode_hex<const N: usize>(value: &str) -> Result<[u8; N], ObservabilityError
             .map_err(|_| ObservabilityError::InvalidSpanId(value.to_owned()))?;
     }
     Ok(bytes)
+}
+
+/// Splits a version-00 `traceparent` into its trace and parent span ids.
+///
+/// Errors never echo the input: a header is remote, untrusted data and may be
+/// arbitrarily long.
+fn parse_traceparent(value: &str) -> Result<(TraceId, SpanId), ObservabilityError> {
+    let bytes = value.as_bytes();
+    let invalid = || ObservabilityError::InvalidSpanId("[REDACTED]".to_owned());
+    if bytes.len() != 55
+        || &bytes[..3] != b"00-"
+        || bytes[35] != b'-'
+        || bytes[52] != b'-'
+        || !bytes[3..35].iter().all(is_lower_hex)
+        || !bytes[36..52].iter().all(is_lower_hex)
+        || !bytes[53..55].iter().all(is_lower_hex)
+    {
+        return Err(invalid());
+    }
+    let trace_id = TraceId::from_hex(&value[3..35]).map_err(|_| invalid())?;
+    let parent_span_id = SpanId::from_hex(&value[36..52]).map_err(|_| invalid())?;
+    Ok((trace_id, parent_span_id))
+}
+
+fn is_lower_hex(byte: &u8) -> bool {
+    matches!(*byte, b'0'..=b'9' | b'a'..=b'f')
 }
 
 /// OTLP span kind.
@@ -200,6 +232,37 @@ impl Span {
         span.trace_id = parent.trace_id;
         span.parent_span_id = Some(parent.span_id);
         Ok(span)
+    }
+
+    /// Joins a trace received from another process through a W3C
+    /// `traceparent` header value.
+    ///
+    /// The new span keeps the remote trace id and records the remote span id
+    /// as its parent, so a collector can link spans emitted by different
+    /// services. Only the exact 55-byte version-00 form is accepted: the value
+    /// is validated as a whole and rejected, never truncated, so an oversized
+    /// or malformed header cannot grow the span or smuggle arbitrary text into
+    /// it. `tracestate` is opaque vendor data and stays with the caller.
+    pub fn remote_child(
+        name: impl Into<String>,
+        traceparent: &str,
+    ) -> Result<Self, ObservabilityError> {
+        let (trace_id, parent_span_id) = parse_traceparent(traceparent)?;
+        let mut span = Self::new(name)?;
+        span.trace_id = trace_id;
+        span.parent_span_id = Some(parent_span_id);
+        Ok(span)
+    }
+
+    /// Renders this span as a W3C `traceparent` header value for a downstream
+    /// request. The receiving service uses [`Span::remote_child`] to continue
+    /// the trace.
+    pub fn traceparent(&self) -> String {
+        format!(
+            "{TRACE_CONTEXT_VERSION}-{}-{}-{TRACE_CONTEXT_FLAGS}",
+            self.trace_id.to_hex(),
+            self.span_id.to_hex()
+        )
     }
 
     pub fn with_kind(mut self, kind: SpanKind) -> Self {

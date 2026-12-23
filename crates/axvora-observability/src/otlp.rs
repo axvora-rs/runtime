@@ -15,6 +15,9 @@
 //!   accepted spans would otherwise be duplicated.
 //! - Credential-like resource, span, and event attribute values are replaced
 //!   with `[REDACTED]` before encoding.
+//! - [`Span::traceparent`] injects and [`Span::remote_child`] extracts the W3C
+//!   Trace Context header, so spans link across process boundaries without a
+//!   vendor SDK.
 //!
 //! Exporting is best-effort by design: a failed flush keeps the batch queued
 //! for the next attempt and never blocks application work.
