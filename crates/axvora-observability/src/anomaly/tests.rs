@@ -226,7 +226,7 @@ fn invalid_config_is_rejected_without_panicking() {
         assert!(
             matches!(
                 AnomalyDetector::new(case),
-                Err(ObservabilityError::InvalidAnomalyConfig(_))
+                Err(ObservabilityError::InvalidResource(_))
             ),
             "configuration should be rejected: {case:?}"
         );

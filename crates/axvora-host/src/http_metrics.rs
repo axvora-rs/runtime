@@ -95,7 +95,7 @@ impl HttpMetrics {
             .map(ErrorBudgetTracker::new)
             .collect();
         if trackers.is_empty() || trackers.len() > MAX_HTTP_SLO_OBJECTIVES {
-            return Err(ObservabilityError::InvalidSloConfig(format!(
+            return Err(ObservabilityError::InvalidResource(format!(
                 "between 1 and {MAX_HTTP_SLO_OBJECTIVES} objectives are required"
             )));
         }

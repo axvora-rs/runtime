@@ -107,67 +107,6 @@ fn levels_parse_case_insensitively() {
 }
 
 #[test]
-fn dlp_policy_redacts_content_in_every_format() {
-    let policy = axvora_core::DlpPolicy::new(
-        axvora_core::DlpAction::Redact,
-        [axvora_core::DataClass::Email],
-        16,
-        4096,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    for format in [LogFormat::Json, LogFormat::Compact, LogFormat::Pretty] {
-        let config = LogConfig::new(LogLevel::Info)
-            .with_format(format)
-            .with_dlp(policy.clone());
-        let output = capture(&config, || {
-            tracing::info!(contact = "alice@example.test", "mail alice@example.test")
-        });
-        assert!(
-            !output.contains("alice@example.test"),
-            "{format:?}: {output}"
-        );
-        assert!(output.contains("REDACTED"), "{format:?}: {output}");
-    }
-}
-
-#[test]
-fn dlp_block_replaces_the_whole_value() {
-    let policy = axvora_core::DlpPolicy::new(
-        axvora_core::DlpAction::Block,
-        [axvora_core::DataClass::Email],
-        16,
-        4096,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    let output = capture(&LogConfig::new(LogLevel::Info).with_dlp(policy), || {
-        tracing::info!(contact = "alice@example.test", "kept")
-    });
-    assert!(!output.contains("alice@example.test"), "{output}");
-    assert!(output.contains("[BLOCKED:dlp]"), "{output}");
-    assert!(output.contains("kept"), "{output}");
-}
-
-#[test]
-fn dlp_inspection_errors_block_instead_of_logging_verbatim() {
-    // The value exceeds max_input_bytes, so inspect fails; a failed inspection
-    // must not fall back to logging the raw value.
-    let policy = axvora_core::DlpPolicy::new(
-        axvora_core::DlpAction::Report,
-        [axvora_core::DataClass::Email],
-        16,
-        8,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    let oversized = "value longer than the input bound";
-    let output = capture(&LogConfig::new(LogLevel::Info).with_dlp(policy), || {
-        tracing::info!(note = oversized, "kept")
-    });
-    assert!(!output.contains(oversized), "{output}");
-    assert!(output.contains("[BLOCKED:dlp]"), "{output}");
-    assert!(output.contains("kept"), "{output}");
-}
-
-#[test]
 fn json_output_redacts_sensitive_fields() {
     let output = capture(&LogConfig::new(LogLevel::Info), || {
         tracing::info!(

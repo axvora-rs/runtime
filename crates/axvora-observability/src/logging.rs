@@ -93,9 +93,6 @@ pub struct LogConfig {
     /// Fragments are normalized like the built-in list, so `Session-Key`,
     /// `session_key`, and `sessionKey` all match the same fields.
     pub sensitive_keys: Vec<String>,
-    /// Optional content scanning for personal or secret data in field values.
-    /// Field-name redaction remains active independently.
-    pub dlp: Option<axvora_core::DlpPolicy>,
 }
 
 impl LogConfig {
@@ -108,7 +105,6 @@ impl LogConfig {
             include_target: true,
             directives: Vec::new(),
             sensitive_keys: Vec::new(),
-            dlp: None,
         }
     }
 
@@ -140,13 +136,6 @@ impl LogConfig {
         self
     }
 
-    /// Enables content-based DLP for logged field values. The policy decides
-    /// whether matching values are reported, redacted, or replaced entirely.
-    pub fn with_dlp(mut self, policy: axvora_core::DlpPolicy) -> Self {
-        self.dlp = Some(policy);
-        self
-    }
-
     fn targets(&self) -> Targets {
         Targets::new()
             .with_default(self.level.as_filter())
@@ -174,7 +163,6 @@ where
         .filter(|key| !key.is_empty())
         .collect::<Vec<_>>()
         .into();
-    let dlp = config.dlp.clone().map(Arc::new);
     let registry = tracing_subscriber::registry();
     #[cfg(feature = "request-debug")]
     let registry = registry.with(crate::request::QueryLayer.with_filter(
@@ -186,7 +174,7 @@ where
                 .with_writer(redaction::RedactingMakeWriter::json(
                     writer,
                     Arc::clone(&sensitive),
-                    dlp.clone(),
+                    None,
                 ))
                 .with_ansi(config.ansi)
                 .with_target(config.include_target)
@@ -205,7 +193,7 @@ where
                 .fmt_fields(redaction::Redacting::new(
                     fmt::format::DefaultFields::new(),
                     Arc::clone(&sensitive),
-                    dlp.clone(),
+                    None,
                 ))
                 .with_filter(filter);
             Ok(Box::new(registry.with(layer)))
@@ -222,7 +210,7 @@ where
                 .fmt_fields(redaction::Redacting::new(
                     fmt::format::PrettyFields::new(),
                     sensitive,
-                    dlp,
+                    None,
                 ))
                 .with_filter(filter);
             Ok(Box::new(registry.with(layer)))

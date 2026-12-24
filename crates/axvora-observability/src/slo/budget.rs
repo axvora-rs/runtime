@@ -142,7 +142,7 @@ impl ErrorBudgetTracker {
         capacity: usize,
     ) -> Result<Self, ObservabilityError> {
         if capacity == 0 || capacity > MAX_SLO_WINDOW_EVENTS {
-            return Err(ObservabilityError::InvalidSloConfig(format!(
+            return Err(ObservabilityError::InvalidResource(format!(
                 "capacity must be between 1 and {MAX_SLO_WINDOW_EVENTS}"
             )));
         }

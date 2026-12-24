@@ -142,10 +142,7 @@ impl AxvoraBuilder {
 
     /// Applies application-level settings before registering services.
     ///
-    /// The configuration is integrity-checked first: a configuration that was
-    /// mutated after parsing is rejected before any of its settings are used.
     pub fn configuration(mut self, config: ApplicationConfig) -> Result<Self, HostError> {
-        config.verify_integrity()?;
         if self.configured_services.is_some() {
             return Err(HostError::DuplicateApplicationConfiguration);
         }

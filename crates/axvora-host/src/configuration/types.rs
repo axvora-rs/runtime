@@ -7,7 +7,6 @@ use serde::Deserialize;
 
 #[allow(unused_imports)]
 use super::defaults::*;
-use super::integrity::ConfigIntegrity;
 
 pub struct ApplicationConfig {
     pub name: String,
@@ -21,11 +20,6 @@ pub struct ApplicationConfig {
     pub ai: AiSettings,
     #[cfg(feature = "crypto")]
     pub crypto: Option<axvora_crypto::CryptoPolicy>,
-    /// Digest of the security-relevant fields, taken at load time.
-    ///
-    /// Kept private so it cannot be replaced after validation; verify with
-    /// [`ApplicationConfig::verify_integrity`].
-    pub(super) integrity: ConfigIntegrity,
 }
 
 /// A remote service endpoint resolved from application configuration.

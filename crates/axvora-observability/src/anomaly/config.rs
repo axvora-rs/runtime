@@ -70,5 +70,5 @@ impl AnomalyConfig {
 }
 
 fn invalid(reason: String) -> ObservabilityError {
-    ObservabilityError::InvalidAnomalyConfig(reason)
+    ObservabilityError::InvalidResource(reason)
 }

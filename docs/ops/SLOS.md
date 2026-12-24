@@ -67,7 +67,7 @@ These checks do not verify application instrumentation or scraping.
   jobs, ai), a `SloKind` (availability, or latency with a millisecond
   threshold), a target in basis points, and a window in seconds. Targets must
   be `1..=10_000` bp, windows `60s..=90d`, and latency thresholds
-  `1ms..=1h`; anything else is rejected with `InvalidSloConfig`.
+  `1ms..=1h`; anything else is rejected with `InvalidResource`.
 - `default_objectives()` yields the documented starting points: availability
   at 99.90% and latency at 99.00% within 1s, both over 30 days, for every
   service. **These defaults are starting points, not approved production

@@ -313,7 +313,7 @@ fn invalid_scope_is_rejected_without_echoing_input() {
     assert!(SubjectId::new(oversized).is_err());
     assert!(matches!(
         ConsentScope::new(None, None),
-        Err(ObservabilityError::InvalidConsentScope(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
 }
 

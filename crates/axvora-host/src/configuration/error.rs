@@ -13,13 +13,6 @@ pub enum ConfigurationError {
     UnterminatedEnvironmentReference { setting: String },
     #[error("configuration profile `{profile}` is not defined")]
     MissingProfile { profile: String },
-    /// Security-relevant configuration changed after it was validated.
-    ///
-    /// The message deliberately carries no field values or digests: the
-    /// configuration may include credentials, and an error must not become
-    /// an oracle for what was tampered with.
-    #[error("security configuration integrity check failed")]
-    IntegrityMismatch,
 }
 
 pub(crate) fn resolve_environment(

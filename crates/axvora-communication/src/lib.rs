@@ -65,18 +65,12 @@ pub enum TransportError {
     /// The operation exceeded its configured deadline.
     #[error("service `{service}` did not respond before its deadline")]
     TimedOut { service: ServiceId },
-    /// The transport failed before receiving a successful response.
-    #[error("service `{service}` transport failed")]
+    /// A service call failed before receiving a successful response.
+    #[error("service `{service}` call was blocked or failed before success")]
     Unavailable { service: ServiceId },
     /// The service has no remaining request capacity.
     #[error("service `{service}` has exhausted its request capacity")]
     Overloaded { service: ServiceId },
-    /// An outbound payload was blocked by the configured data-loss policy.
-    #[error("service `{service}` payload was blocked by data-loss prevention")]
-    DlpBlocked { service: ServiceId },
-    /// The endpoint host was rejected by the egress policy.
-    #[error("service `{service}` endpoint host is not allowed by the egress policy")]
-    EgressDenied { service: ServiceId },
     /// An in-process handler could not decode the request contract.
     #[error("service `{service}` received an invalid request contract")]
     InvalidRequest { service: ServiceId },

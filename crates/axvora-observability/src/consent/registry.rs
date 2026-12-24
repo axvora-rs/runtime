@@ -101,7 +101,7 @@ impl ConsentRegistry {
         state.version = state
             .version
             .checked_add(1)
-            .ok_or(ObservabilityError::ConsentVersionOverflow)?;
+            .ok_or(ObservabilityError::MetricOverflow)?;
         let version = state.version;
         let key = (scope.clone(), category);
         let (granted_at, withdrawn_at) = match status {

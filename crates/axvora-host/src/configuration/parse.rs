@@ -5,7 +5,6 @@ use crate::ai_config::AiSettings;
 use axvora_db::{DatabaseConfig, DatabaseId};
 
 use super::error::{ConfigurationError, resolve_environment};
-use super::integrity::ConfigIntegrity;
 use super::overlay::{invalid_toml, merge_tables, profile_overlay_key_allowed, set_environment};
 use super::types::*;
 
@@ -352,13 +351,6 @@ impl ApplicationConfig {
             ai,
             #[cfg(feature = "crypto")]
             crypto: raw.crypto,
-            integrity: ConfigIntegrity::unverified(),
-        })
-        .map(|mut config| {
-            // Seal the validated configuration. Any later mutation of a
-            // security-relevant field is detected by `verify_integrity`.
-            config.integrity = ConfigIntegrity::compute(&config);
-            config
         })
     }
 }

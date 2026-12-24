@@ -33,12 +33,4 @@ pub enum ObservabilityError {
     Logging(String),
     #[error("request history record is invalid: {0}")]
     InvalidRequestRecord(String),
-    #[error("anomaly detector configuration is invalid: {0}")]
-    InvalidAnomalyConfig(String),
-    #[error("SLO configuration is invalid: {0}")]
-    InvalidSloConfig(String),
-    #[error("consent scope is invalid: {0}")]
-    InvalidConsentScope(&'static str),
-    #[error("consent record version overflowed its supported range")]
-    ConsentVersionOverflow,
 }

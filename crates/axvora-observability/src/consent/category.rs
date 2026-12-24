@@ -67,13 +67,13 @@ impl SubjectId {
     pub fn new(value: impl Into<String>) -> Result<Self, ObservabilityError> {
         let value = value.into();
         if value.is_empty() || value.len() > MAX_SUBJECT_ID_BYTES {
-            return Err(ObservabilityError::InvalidConsentScope(
-                "subject id must be 1 to 128 bytes",
+            return Err(ObservabilityError::InvalidResource(
+                "subject id must be 1 to 128 bytes".to_owned(),
             ));
         }
         if value.bytes().any(|byte| byte.is_ascii_control()) {
-            return Err(ObservabilityError::InvalidConsentScope(
-                "subject id must not contain control characters",
+            return Err(ObservabilityError::InvalidResource(
+                "subject id must not contain control characters".to_owned(),
             ));
         }
         Ok(Self(value))
@@ -131,8 +131,8 @@ impl ConsentScope {
         subject: Option<SubjectId>,
     ) -> Result<Self, ObservabilityError> {
         if tenant.is_none() && subject.is_none() {
-            return Err(ObservabilityError::InvalidConsentScope(
-                "a consent scope needs a tenant or a subject",
+            return Err(ObservabilityError::InvalidResource(
+                "a consent scope needs a tenant or a subject".to_owned(),
             ));
         }
         Ok(Self { tenant, subject })

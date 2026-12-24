@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 mod defaults;
 mod error;
-mod integrity;
 mod overlay;
 mod parse;
 mod types;

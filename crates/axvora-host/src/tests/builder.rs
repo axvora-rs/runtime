@@ -273,23 +273,6 @@ fn application_configuration_rejects_unregistered_services() {
 }
 
 #[test]
-fn application_configuration_rejects_tampered_security_settings() {
-    let mut config = ApplicationConfig::parse_with_environment(
-        "[application]\nname = 'commerce'\n[databases.users-db]\nurl = 'sqlite::memory:'\ntls_mode = 'verify_identity'\n",
-        &BTreeMap::new(),
-    )
-    .unwrap_or_else(|error| panic!("valid test configuration: {error}"));
-    config.databases[0].tls_mode = axvora_db::DatabaseTlsMode::Disabled;
-
-    assert!(matches!(
-        AxvoraBuilder::new().configuration(config),
-        Err(HostError::Configuration(
-            crate::ConfigurationError::IntegrityMismatch
-        ))
-    ));
-}
-
-#[test]
 fn application_configuration_cannot_be_applied_twice() {
     let parse_config = || {
         ApplicationConfig::parse_with_environment(

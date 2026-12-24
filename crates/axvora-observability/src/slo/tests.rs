@@ -119,15 +119,15 @@ fn invalid_configuration_is_rejected() {
     let availability = SloKind::Availability;
     assert!(matches!(
         SloObjective::new(ServiceLabel::Host, availability, 0, 3_600),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
     assert!(matches!(
         SloObjective::new(ServiceLabel::Host, availability, 10_001, 3_600),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
     assert!(matches!(
         SloObjective::new(ServiceLabel::Host, availability, 9_900, 0),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
     assert!(matches!(
         SloObjective::new(
@@ -136,7 +136,7 @@ fn invalid_configuration_is_rejected() {
             9_900,
             MAX_SLO_WINDOW_SECONDS + 1
         ),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
     for threshold_millis in [0, MAX_LATENCY_THRESHOLD_MILLIS + 1] {
         assert!(matches!(
@@ -146,16 +146,16 @@ fn invalid_configuration_is_rejected() {
                 9_900,
                 3_600
             ),
-            Err(ObservabilityError::InvalidSloConfig(_))
+            Err(ObservabilityError::InvalidResource(_))
         ));
     }
     assert!(matches!(
         ErrorBudgetTracker::with_capacity(objective(9_900), 0),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
     assert!(matches!(
         ErrorBudgetTracker::with_capacity(objective(9_900), MAX_SLO_WINDOW_EVENTS + 1),
-        Err(ObservabilityError::InvalidSloConfig(_))
+        Err(ObservabilityError::InvalidResource(_))
     ));
 }
 

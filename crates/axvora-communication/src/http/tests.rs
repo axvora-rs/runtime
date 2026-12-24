@@ -546,7 +546,7 @@ async fn dlp_blocks_or_redacts_outbound_payloads() {
         .unwrap_or_else(|| panic!("blocked payload must fail"));
     assert!(matches!(
         error,
-        ServiceCallError::Transport(TransportError::DlpBlocked { .. })
+        ServiceCallError::Transport(TransportError::Unavailable { .. })
     ));
 
     let redact = DlpPolicy::new(DlpAction::Redact, [DataClass::Email], 8, 4096)
@@ -595,7 +595,7 @@ async fn egress_network_policy_validates_the_actual_connection_target() {
         HttpServiceTransport::builder()
             .with_egress_policy(restricted)
             .endpoint(service.clone(), endpoint(&base_url)),
-        Err(EndpointError::EgressDenied)
+        Err(EndpointError::InvalidBaseUrl)
     ));
 
     // A domain goes through the validating DNS resolver before connecting.
@@ -703,7 +703,7 @@ async fn egress_policy_rechecks_dynamically_resolved_hosts() {
         .unwrap_or_else(|| panic!("unlisted host must fail"));
     assert!(matches!(
         error,
-        ServiceCallError::Transport(TransportError::EgressDenied { .. })
+        ServiceCallError::Transport(TransportError::Unavailable { .. })
     ));
     task.abort();
 }
@@ -844,7 +844,7 @@ fn discovery_adapts_to_http_and_rejects_spiffe_mtls_endpoints() {
             &spiffe_discovery,
             token.clone()
         ),
-        Err(EndpointError::RequiresMutualTls)
+        Err(EndpointError::InvalidBaseUrl)
     ));
     assert!(matches!(
         HttpServiceTransport::builder().discovered_endpoint(
@@ -852,6 +852,6 @@ fn discovery_adapts_to_http_and_rejects_spiffe_mtls_endpoints() {
             &StaticServiceDiscovery::new(),
             token
         ),
-        Err(EndpointError::UnknownService)
+        Err(EndpointError::InvalidBaseUrl)
     ));
 }

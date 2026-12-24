@@ -104,19 +104,19 @@ impl SloObjective {
         window_seconds: u32,
     ) -> Result<Self, ObservabilityError> {
         if target_basis_points == 0 || u32::from(target_basis_points) > BASIS_POINTS_SCALE {
-            return Err(ObservabilityError::InvalidSloConfig(format!(
+            return Err(ObservabilityError::InvalidResource(format!(
                 "target must be between 1 and {BASIS_POINTS_SCALE} basis points"
             )));
         }
         if !(MIN_SLO_WINDOW_SECONDS..=MAX_SLO_WINDOW_SECONDS).contains(&window_seconds) {
-            return Err(ObservabilityError::InvalidSloConfig(format!(
+            return Err(ObservabilityError::InvalidResource(format!(
                 "window must be between {MIN_SLO_WINDOW_SECONDS} and {MAX_SLO_WINDOW_SECONDS} seconds"
             )));
         }
         if let SloKind::Latency { threshold_millis } = kind
             && !(1..=MAX_LATENCY_THRESHOLD_MILLIS).contains(&threshold_millis)
         {
-            return Err(ObservabilityError::InvalidSloConfig(format!(
+            return Err(ObservabilityError::InvalidResource(format!(
                 "latency threshold must be between 1 and {MAX_LATENCY_THRESHOLD_MILLIS} milliseconds"
             )));
         }
