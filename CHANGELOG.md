@@ -7,28 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Release target
+## [0.2.2] - 2026-12-24
 
-- `0.2.1` - Stabilization & Hardening (supersedes the unpublished `0.0.2`).
-
-### Added
-
-- Service communication, discovery and egress (`dfe3f9f`)
-- Host configuration and validation (`41ff62c`)
-- Configuration tamper protection (`b4cc1ba`)
-- Host lifecycle, sessions, health and shutdown (`241928c`)
-- Host OIDC login and token revocation (`662c0cc`)
-- Observability logging and redaction (`e9f3747`)
-- OpenTelemetry OTLP propagation (`9e6565e`)
-- SLOs and anomaly detection (`c256674`)
-- Telemetry consent (`1e90a70`)
-- Backpressure, retries and circuit breaking (`3001843`)
+Foundation Consolidation & Developer Adoption. Runtime host/API/observability packages version alignment.
 
 ### Changed
 
-- Workspace dependency lockfile refresh (`8c7f932`)
-- Coordinated workspace version bump to `0.0.2` (superseded by the `0.2.1` stabilization release) (`270825e`)
-- Version policy: `0.0.1 -> 0.0.2 -> 0.2.1` is authoritative; the crates.io `0.1.0`/`0.2.0` artifacts are premature and preserved, never yanked.
+- Coordinated workspace version bump to `0.2.2`.
 
 ## [0.0.1] - 2026-12-19
 
@@ -51,5 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 These artifacts predate the corrected version policy. No `v0.1.0` or `v0.2.0` tag exists in this repository, and they are preserved for transparency - never yanked or deleted without explicit maintainer authorization. Their archive `.cargo_vcs_info.json` commits do not exist in this history (see `release/historical-archives.json`).
 
-[Unreleased]: https://github.com/axvora-rs/runtime/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/axvora-rs/runtime/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/axvora-rs/runtime/releases/tag/v0.2.2
 [0.0.1]: https://github.com/axvora-rs/runtime/releases/tag/v0.0.1
