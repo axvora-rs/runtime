@@ -10,7 +10,7 @@ rust-version.workspace = true
 description = "Bounded metrics, Prometheus exposition, and health aggregation for AXVORA."
 
 [dependencies]
-axvora-core.workspace = true
+axvora-core = { workspace = true, optional = true }
 axvora-tenancy.workspace = true
 tokio = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
@@ -25,7 +25,7 @@ url = { workspace = true, optional = true }
 [features]
 request-debug = ["logging", "dep:tokio"]
 default = []
-logging = ["dep:tracing", "dep:tracing-subscriber", "dep:serde_json"]
+logging = ["dep:axvora-core", "dep:tracing", "dep:tracing-subscriber", "dep:serde_json"]
 otlp-http = ["dep:reqwest", "dep:getrandom", "dep:jiff", "dep:serde_json", "dep:tokio", "dep:url"]
 
 [dev-dependencies]
