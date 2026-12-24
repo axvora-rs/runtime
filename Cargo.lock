@@ -223,7 +223,7 @@ dependencies = [
 [[package]]
 name = "axvora-crypto"
 version = "0.2.2"
-source = "git+https://github.com/axvora-rs/crypto?rev=ef26e873b3162bf231ad2b0f3c4aa8678de69dab#ef26e873b3162bf231ad2b0f3c4aa8678de69dab"
+source = "git+https://github.com/axvora-rs/crypto?rev=9f189c6d01b8401fdacfe5ef30057bbb2427ca6e#9f189c6d01b8401fdacfe5ef30057bbb2427ca6e"
 dependencies = [
  "serde",
  "serde_json",
@@ -235,7 +235,7 @@ dependencies = [
 [[package]]
 name = "axvora-db"
 version = "0.2.2"
-source = "git+https://github.com/axvora-rs/data?rev=236efe3bffe66ff6a1dbdad7ee936e85f20fc5dd#236efe3bffe66ff6a1dbdad7ee936e85f20fc5dd"
+source = "git+https://github.com/axvora-rs/data?rev=d6b178787609688133cc2622e85045fc4fc46873#d6b178787609688133cc2622e85045fc4fc46873"
 dependencies = [
  "async-trait",
  "serde",
