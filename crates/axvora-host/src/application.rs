@@ -70,6 +70,19 @@ impl Axvora {
         crate::openapi::openapi_document(&self.application_name, &self.descriptors)
     }
 
+    /// OpenAPI 3.1 document with an explicit API version.
+    #[cfg(feature = "openapi")]
+    pub fn openapi_document_with_version(
+        &self,
+        version: &str,
+    ) -> Result<crate::OpenApiDocument, HostError> {
+        crate::openapi::openapi_document_with_version(
+            &self.application_name,
+            version,
+            &self.descriptors,
+        )
+    }
+
     /// Extracts the composed router without invoking service lifecycle hooks.
     ///
     /// Use [`Self::start`] and [`RunningAxvora::router`] when services need lifecycle hooks.

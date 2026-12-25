@@ -34,6 +34,19 @@ impl RunningAxvora {
         crate::openapi::openapi_document(&self.application_name, &self.descriptors)
     }
 
+    /// OpenAPI 3.1 document with an explicit API version.
+    #[cfg(feature = "openapi")]
+    pub fn openapi_document_with_version(
+        &self,
+        version: &str,
+    ) -> Result<crate::OpenApiDocument, HostError> {
+        crate::openapi::openapi_document_with_version(
+            &self.application_name,
+            version,
+            &self.descriptors,
+        )
+    }
+
     /// Stops services in reverse startup order and consumes the running host.
     ///
     /// Use [`Self::shutdown_borrowed`] when cancellation must retain remaining cleanup state.
