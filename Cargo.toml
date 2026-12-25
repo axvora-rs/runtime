@@ -38,7 +38,7 @@ axvora-api = { path = "crates/axvora-api", version = "0.2.2", default-features =
 axvora-auth = { version = "0.2.2", git = "https://github.com/axvora-rs/identity", rev = "bc8cac066ac6e2ea5967526843300674ef1be7d3", default-features = false }
 axvora-authz = { version = "0.2.2", git = "https://github.com/axvora-rs/identity", rev = "bc8cac066ac6e2ea5967526843300674ef1be7d3", default-features = false }
 axvora-communication = { path = "crates/axvora-communication", version = "0.2.2", default-features = false }
-axvora-core = { version = "0.2.2", git = "https://github.com/axvora-rs/foundation", rev = "740e63f71110591e518a2c8ad195ff0f9b701950", default-features = false }
+axvora-core = { version = "0.2.2", git = "https://github.com/axvora-rs/foundation", rev = "547cdd21e6127fbe54d574f2960e4263b5c1d3e9", default-features = false }
 axvora-crypto = { version = "0.2.2", git = "https://github.com/axvora-rs/crypto", rev = "9f189c6d01b8401fdacfe5ef30057bbb2427ca6e", default-features = false }
 axvora-db = { version = "0.2.2", git = "https://github.com/axvora-rs/data", rev = "d6b178787609688133cc2622e85045fc4fc46873", default-features = false }
 axvora-observability = { path = "crates/axvora-observability", version = "0.2.2", default-features = false }
