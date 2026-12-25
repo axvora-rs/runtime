@@ -185,5 +185,5 @@ pub fn validate_service_graph(
 }
 
 pub(crate) fn validate_routes(descriptors: &[ServiceDescriptor]) -> Result<(), HostError> {
-    crate::openapi::openapi_document("", descriptors).map(|_| ())
+    crate::openapi::validate_route_inventory(descriptors)
 }

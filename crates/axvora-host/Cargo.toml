@@ -19,6 +19,7 @@ axvora-db.workspace = true
 axvora-core.workspace = true
 axvora-observability.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tokio.workspace = true
@@ -29,6 +30,8 @@ axvora-tenancy = { workspace = true, optional = true }
 axvora-crypto = { workspace = true, optional = true }
 axvora-communication = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
+# `macros` is required by utoipa 6.0.0's Number re-export used by schema builders.
+utoipa = { version = "6.0.0", default-features = false, features = ["macros"], optional = true }
 
 [features]
 request-debug = ["axvora-observability/request-debug", "dep:axvora-api"]
@@ -42,6 +45,7 @@ crypto = ["dep:axvora-crypto"]
 service-communication = ["dep:axvora-communication"]
 service-http = ["service-communication", "axvora-communication/http"]
 ai-config = ["dep:url"]
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 async-trait.workspace = true

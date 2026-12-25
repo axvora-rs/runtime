@@ -13,8 +13,7 @@ The host composes the following routes in `axvora-host/src/http.rs`.
 The probes return component names and health states. Provider diagnostic details
 are omitted from their response bodies. Restrict network access to probes when
 those names or states are sensitive. The host does not install a public metrics
-or OpenAPI endpoint. Any routes added after `Axvora::into_router` need their own
-authorization review.
+or OpenAPI endpoint. OpenAPI generation is an explicit API/CLI action (`Axvora::openapi_document()` / `RunningAxvora::openapi_document()` behind the `openapi` feature, or `axvora api openapi`); no OpenAPI document or UI is served automatically. Any routes added after `Axvora::into_router` need their own authorization review.
 
 ## Enable and verify service policy
 
@@ -33,11 +32,7 @@ If an application needs public endpoints, review the composition explicitly
 and protect all other routes; do not assume that a path-based allow decision
 bypasses authentication. Non-HTTP entry points require their own checks.
 
-Use `Axvora::openapi_document()` to list declared service routes alongside the
-host probes. Its source is each service's route contract. Axum routers cannot
-be introspected by the host, so compare those contracts against the actual
-registered routers and exercise the real composed router in application tests.
-The generated document does not establish authorization coverage.
+Use `Axvora::openapi_document()` (or `RunningAxvora::openapi_document()`, `openapi` feature) to generate an OpenAPI 3.1 document from declared service route contracts plus host health probes. The same generation logic is used by `axvora api openapi` for manifest-exported service contracts (without host runtime health routes). The source is each service's declared route contract; Axum routers cannot be introspected by the host, so compare contracts against the actual registered routers and exercise the real composed router in application tests. Operations without declared request/response contracts are marked incomplete. The generated document does not establish authorization coverage and must not be treated as proof that a route is protected.
 
 For every method and route, test the intended public or protected policy,
 including `HEAD`, parameterized paths, and alternate methods. For protected

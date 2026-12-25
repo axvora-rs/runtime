@@ -58,6 +58,7 @@ pub use axvora_observability::{RequestHistory, RequestRecord};
 pub use builder::{AxvoraBuilder, HttpService};
 pub use error::HostError;
 pub use http_metrics::HttpMetrics;
+#[cfg(feature = "openapi")]
 pub use openapi::OpenApiDocument;
 pub use running::RunningAxvora;
 pub use service_graph::validate_service_graph;

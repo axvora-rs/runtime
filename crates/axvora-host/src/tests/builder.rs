@@ -328,15 +328,15 @@ fn remote_service_configuration_requires_the_http_feature() {
 #[test]
 fn reports_route_conflicts() {
     let mut users = service("users");
-    users.descriptor.routes.push(RouteContract {
-        method: "GET".into(),
-        path: "/items".into(),
-    });
+    users
+        .descriptor
+        .routes
+        .push(RouteContract::new("GET", "/items"));
     let mut orders = service("orders");
-    orders.descriptor.routes.push(RouteContract {
-        method: "get".into(),
-        path: "/items".into(),
-    });
+    orders
+        .descriptor
+        .routes
+        .push(RouteContract::new("get", "/items"));
     let result = AxvoraBuilder::new()
         .register_http(users)
         .register_http(orders)

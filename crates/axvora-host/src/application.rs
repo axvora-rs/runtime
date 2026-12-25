@@ -65,6 +65,7 @@ impl Axvora {
 
     /// OpenAPI 3.1 document derived from this host's runtime route
     /// inventory (declared service routes plus host health routes).
+    #[cfg(feature = "openapi")]
     pub fn openapi_document(&self) -> Result<crate::OpenApiDocument, HostError> {
         crate::openapi::openapi_document(&self.application_name, &self.descriptors)
     }
@@ -139,6 +140,8 @@ impl Axvora {
             database_ids: std::mem::take(&mut self.startup_database_ids),
             health: Arc::clone(&self.health),
             shutdown_timeout: self.shutdown_timeout,
+            #[cfg(feature = "openapi")]
+            application_name: self.application_name.clone(),
         })
     }
 

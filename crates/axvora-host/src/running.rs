@@ -18,6 +18,8 @@ pub struct RunningAxvora {
     pub(crate) database_ids: Vec<DatabaseId>,
     pub(crate) health: Arc<HealthRegistry>,
     pub(crate) shutdown_timeout: Duration,
+    #[cfg(feature = "openapi")]
+    pub(crate) application_name: String,
 }
 
 impl RunningAxvora {
@@ -27,8 +29,9 @@ impl RunningAxvora {
 
     /// OpenAPI 3.1 document derived from the running host's route
     /// inventory (declared service routes plus host health routes).
+    #[cfg(feature = "openapi")]
     pub fn openapi_document(&self) -> Result<crate::OpenApiDocument, HostError> {
-        crate::openapi::openapi_document("", &self.descriptors)
+        crate::openapi::openapi_document(&self.application_name, &self.descriptors)
     }
 
     /// Stops services in reverse startup order and consumes the running host.
