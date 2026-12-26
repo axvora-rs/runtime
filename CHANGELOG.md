@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-26
+
+Engineering quality & release checkpoint. Patch-line candidate on top of published `0.2.2`.
+
+### Fixed
+
+- In-memory idempotency store now expires stuck in-flight claims after a
+  bounded TTL (unreplayable tombstones, never `Proceed`), preventing
+  capacity leaks and duplicate execution after unknown outcomes. OIDC login
+  handling hardened.
+
+### Known limitations
+
+- `cargo semver-checks` vs published `0.2.2` flags `axvora-host` OpenAPI
+  document types (`OpenApiDocument`, `OpenApiParameter`, `OpenApiOperation`,
+  `OpenApiSchema`, `OpenApiResponse`) removed at HEAD `452e95d` in favor of
+  the `axvora-core` `RouteContract` model. Recorded in the Session 7 ledger;
+  publication requires a maintainer SemVer decision.
+
 ## [0.2.2] - 2026-12-24
 
 Foundation Consolidation & Developer Adoption. Runtime host/API/observability packages version alignment.
