@@ -12,6 +12,7 @@ use super::types::IdempotencyKey;
 const DEFAULT_MAX_ENTRIES: usize = 4096;
 const DEFAULT_MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 const DEFAULT_RETENTION: Duration = Duration::from_secs(24 * 60 * 60);
+const DEFAULT_IN_FLIGHT_TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_STORE_ENTRIES: usize = 1_000_000;
 const MAX_STORE_RESPONSE_BYTES: usize = 1024 * 1024 * 1024;
 const MAX_RETENTION: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -98,15 +99,29 @@ pub trait IdempotencyStore: Send + Sync {
 enum Entry {
     InFlight {
         fingerprint: String,
+        expires_at: Instant,
     },
     Completed {
         fingerprint: String,
         response: StoredResponse,
         headers: Vec<(String, String)>,
+        expires_at: Instant,
     },
     Unreplayable {
         fingerprint: String,
+        expires_at: Instant,
     },
+}
+
+impl Entry {
+    #[allow(dead_code)]
+    fn expires_at(&self) -> Instant {
+        match self {
+            Self::InFlight { expires_at, .. }
+            | Self::Completed { expires_at, .. }
+            | Self::Unreplayable { expires_at, .. } => *expires_at,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -119,15 +134,17 @@ struct MemoryStoreState {
 
 /// In-memory idempotency store with bounded entries, response storage, and TTL.
 ///
-/// Defaults allow 4,096 entries, 64 MiB of retained response bytes, and retain
-/// completed records for 24 hours. Capacity exhaustion rejects new keyed
-/// requests with `503`; responses that cannot fit become unreplayable
-/// tombstones until expiry, so retries do not execute the handler again.
+/// Defaults allow 4,096 entries, 64 MiB of retained response bytes, retain
+/// completed records for 24 hours, and mark in-flight claims unreplayable after
+/// 10 minutes. Capacity exhaustion rejects new keyed requests with `503`;
+/// responses that cannot fit become unreplayable tombstones until expiry, so
+/// retries do not execute the handler again.
 pub struct MemoryIdempotencyStore {
     state: Mutex<MemoryStoreState>,
     max_entries: usize,
     max_response_bytes: usize,
     retention: Duration,
+    in_flight_ttl: Duration,
 }
 
 impl fmt::Debug for MemoryIdempotencyStore {
@@ -136,6 +153,7 @@ impl fmt::Debug for MemoryIdempotencyStore {
             .field("max_entries", &self.max_entries)
             .field("max_response_bytes", &self.max_response_bytes)
             .field("retention", &self.retention)
+            .field("in_flight_ttl", &self.in_flight_ttl)
             .finish_non_exhaustive()
     }
 }
@@ -147,11 +165,13 @@ impl MemoryIdempotencyStore {
             max_entries: DEFAULT_MAX_ENTRIES,
             max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES,
             retention: DEFAULT_RETENTION,
+            in_flight_ttl: DEFAULT_IN_FLIGHT_TTL,
         }
     }
 
     /// Creates a store with explicit hard limits. In-flight entries count
-    /// toward `max_entries`; completed responses expire after `retention`.
+    /// toward `max_entries`; completed responses expire after `retention`, and
+    /// in-flight claims become unreplayable after a 10-minute safety TTL.
     /// Maximum supported settings are 1,000,000 entries, 1 GiB of response
     /// bytes, and 365 days of retention.
     pub fn with_limits(
@@ -159,12 +179,33 @@ impl MemoryIdempotencyStore {
         max_response_bytes: usize,
         retention: Duration,
     ) -> Result<Self, IdempotencyStoreConfigError> {
+        Self::with_limits_and_in_flight_ttl(
+            max_entries,
+            max_response_bytes,
+            retention,
+            DEFAULT_IN_FLIGHT_TTL,
+        )
+    }
+
+    /// Creates a store with explicit hard limits and an in-flight safety TTL.
+    ///
+    /// In-flight entries expire as unreplayable tombstones (never as
+    /// `Proceed`) so a stuck or lost handler cannot leak capacity or allow a
+    /// duplicate execution after its outcome is unknown.
+    pub fn with_limits_and_in_flight_ttl(
+        max_entries: usize,
+        max_response_bytes: usize,
+        retention: Duration,
+        in_flight_ttl: Duration,
+    ) -> Result<Self, IdempotencyStoreConfigError> {
         if max_entries == 0
             || max_entries > MAX_STORE_ENTRIES
             || max_response_bytes == 0
             || max_response_bytes > MAX_STORE_RESPONSE_BYTES
             || retention.is_zero()
             || retention > MAX_RETENTION
+            || in_flight_ttl.is_zero()
+            || in_flight_ttl > MAX_RETENTION
         {
             return Err(IdempotencyStoreConfigError);
         }
@@ -173,6 +214,7 @@ impl MemoryIdempotencyStore {
             max_entries,
             max_response_bytes,
             retention,
+            in_flight_ttl,
         })
     }
 
@@ -196,21 +238,27 @@ impl MemoryIdempotencyStore {
         fingerprint: &str,
         now: Instant,
     ) -> BeginOutcome {
+        let fingerprint_key = fingerprint;
         let mut state = self.state();
         state.prune_expired(now);
         match state.entries.get(key.as_str()) {
             None if state.entries.len() >= self.max_entries => BeginOutcome::Full,
             None => {
+                let expires_at = now + self.in_flight_ttl;
+                let key = Arc::from(key.as_str());
+                state.expirations.insert((expires_at, Arc::clone(&key)));
                 state.entries.insert(
-                    Arc::from(key.as_str()),
+                    key,
                     Entry::InFlight {
                         fingerprint: fingerprint.to_owned(),
+                        expires_at,
                     },
                 );
                 BeginOutcome::Proceed
             }
             Some(Entry::InFlight {
                 fingerprint: active,
+                ..
             }) => {
                 if active == fingerprint {
                     BeginOutcome::InFlight
@@ -218,22 +266,23 @@ impl MemoryIdempotencyStore {
                     BeginOutcome::Conflict
                 }
             }
-            Some(Entry::Completed {
-                fingerprint: stored,
-                response,
+            Some(Entry::Unreplayable {
+                fingerprint: active,
                 ..
             }) => {
-                if stored == fingerprint {
-                    BeginOutcome::Replay(response.clone())
+                if active == fingerprint {
+                    BeginOutcome::Unreplayable
                 } else {
                     BeginOutcome::Conflict
                 }
             }
-            Some(Entry::Unreplayable {
-                fingerprint: stored,
+            Some(Entry::Completed {
+                fingerprint,
+                response,
+                ..
             }) => {
-                if stored == fingerprint {
-                    BeginOutcome::Unreplayable
+                if fingerprint == fingerprint_key {
+                    BeginOutcome::Replay(response.clone())
                 } else {
                     BeginOutcome::Conflict
                 }
@@ -260,11 +309,15 @@ impl MemoryIdempotencyStore {
             if fits {
                 Entry::Completed {
                     fingerprint,
+                    expires_at: Instant::now() + self.retention,
                     response,
                     headers,
                 }
             } else {
-                Entry::Unreplayable { fingerprint }
+                Entry::Unreplayable {
+                    fingerprint,
+                    expires_at: Instant::now() + self.retention,
+                }
             }
         });
         if completed && fits {
@@ -301,7 +354,8 @@ impl MemoryStoreState {
         deadline: Instant,
         build: impl FnOnce(String) -> Entry,
     ) -> bool {
-        let Some((key, Entry::InFlight { fingerprint })) = self.entries.get_key_value(key.as_str())
+        let Some((key, Entry::InFlight { fingerprint, .. })) =
+            self.entries.get_key_value(key.as_str())
         else {
             return false;
         };
@@ -352,12 +406,13 @@ impl IdempotencyStore for MemoryIdempotencyStore {
     fn replay_headers(&self, key: &IdempotencyKey, fingerprint: &str) -> Vec<(String, String)> {
         let mut state = self.state();
         state.prune_expired(Instant::now());
+        let fingerprint_key = fingerprint;
         match state.entries.get(key.as_str()) {
             Some(Entry::Completed {
-                fingerprint: stored,
+                fingerprint,
                 headers,
                 ..
-            }) if stored == fingerprint => headers.clone(),
+            }) if fingerprint == fingerprint_key => headers.clone(),
             _ => Vec::new(),
         }
     }
@@ -375,16 +430,20 @@ impl IdempotencyStore for MemoryIdempotencyStore {
     fn mark_unreplayable(&self, key: &IdempotencyKey) {
         let mut state = self.state();
         state.finish(key, Instant::now() + self.retention, |fingerprint| {
-            Entry::Unreplayable { fingerprint }
+            Entry::Unreplayable {
+                fingerprint,
+                expires_at: Instant::now() + self.retention,
+            }
         });
     }
 
     fn is_replayable(&self, key: &IdempotencyKey, fingerprint: &str) -> bool {
         let mut state = self.state();
         state.prune_expired(Instant::now());
+        let fingerprint_key = fingerprint;
         matches!(
             state.entries.get(key.as_str()),
-            Some(Entry::Completed { fingerprint: stored, .. }) if stored == fingerprint
+            Some(Entry::Completed { fingerprint, .. }) if fingerprint == fingerprint_key
         )
     }
 }

@@ -244,6 +244,14 @@ async fn complete_login(
 }
 
 fn finish_logout(state: &OidcLoginState, headers: &HeaderMap) -> Result<Response, StatusCode> {
+    // Logout CSRF is rejected by the origin / Sec-Fetch-Site checks below.
+    // A double-submit CSRF token is deliberately not required here: this
+    // handler has no access to `CsrfConfig`, and a presence-only header
+    // check would accept any forged value. Deployments that enable the
+    // `csrf` feature additionally protect this route through
+    // `csrf_middleware`.
+    reject_cross_site_logout(headers)?;
+
     if let Some(session) = session_from_headers(&state.sessions, headers)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     {
@@ -254,6 +262,31 @@ fn finish_logout(state: &OidcLoginState, headers: &HeaderMap) -> Result<Response
     }
     let response = Redirect::to(&state.config.post_logout_redirect).into_response();
     Ok(with_cookie(response, &state.sessions.clear_cookie()))
+}
+
+fn reject_cross_site_logout(headers: &HeaderMap) -> Result<(), StatusCode> {
+    if let Some(value) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+        let value = value.trim().to_ascii_lowercase();
+        if value == "cross-site" {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        // same-origin, same-site, and none (direct user navigation) are acceptable.
+    }
+
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+            return Err(StatusCode::FORBIDDEN);
+        };
+        let Some(authority) = origin.split("://").nth(1) else {
+            return Err(StatusCode::FORBIDDEN);
+        };
+        let authority = authority.trim_end_matches('/');
+        if !authority.eq_ignore_ascii_case(host) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+
+    Ok(())
 }
 
 fn session_from_headers(

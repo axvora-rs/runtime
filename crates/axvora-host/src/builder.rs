@@ -433,6 +433,7 @@ impl AxvoraBuilder {
             )),
             None => router,
         };
+
         Ok(Axvora {
             health: self.health,
             services: self.services,

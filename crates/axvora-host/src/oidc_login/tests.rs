@@ -292,3 +292,56 @@ fn absolute_redirects_are_rejected() {
     );
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn logout_rejects_cross_site_requests() {
+    let state = state(Arc::new(Mutex::new("n-1".to_owned())));
+    let response = begin_login(&state, &HeaderMap::new()).expect("login response");
+    let pending = session_cookie(&response).expect("pending session cookie");
+    let mut headers = cookie_header(&pending);
+    headers.insert(
+        axum::http::HeaderName::from_static("sec-fetch-site"),
+        "cross-site".parse().expect("header"),
+    );
+    let result = finish_logout(&state, &headers);
+    assert_eq!(result.err(), Some(StatusCode::FORBIDDEN));
+    assert!(
+        state.sessions.load(&pending).expect("load").is_some(),
+        "session must not be destroyed by a cross-site logout"
+    );
+}
+
+#[tokio::test]
+async fn logout_rejects_mismatched_origin() {
+    let state = state(Arc::new(Mutex::new("n-1".to_owned())));
+    let response = begin_login(&state, &HeaderMap::new()).expect("login response");
+    let pending = session_cookie(&response).expect("pending session cookie");
+    let mut headers = cookie_header(&pending);
+    headers.insert(
+        header::ORIGIN,
+        "https://evil.example".parse().expect("origin"),
+    );
+    headers.insert(header::HOST, "app.example.test".parse().expect("host"));
+    let result = finish_logout(&state, &headers);
+    assert_eq!(result.err(), Some(StatusCode::FORBIDDEN));
+    assert!(
+        state.sessions.load(&pending).expect("load").is_some(),
+        "session must not be destroyed by an origin-mismatched logout"
+    );
+}
+
+#[test]
+fn logout_without_csrf_header_is_allowed_by_handler() {
+    // The handler enforces origin / Sec-Fetch-Site checks only. A CSRF
+    // header must not be required, because the handler cannot validate a
+    // double-submit token without `CsrfConfig`.
+    let state = state(Arc::new(Mutex::new("n-1".to_owned())));
+    let response = begin_login(&state, &HeaderMap::new()).expect("login response");
+    let pending = session_cookie(&response).expect("pending session cookie");
+    let result = finish_logout(&state, &cookie_header(&pending));
+    assert_eq!(
+        result.map(|response| response.status()),
+        Ok(StatusCode::SEE_OTHER)
+    );
+    assert!(state.sessions.load(&pending).expect("load").is_none());
+}
